@@ -15,7 +15,7 @@ header{display:flex;align-items:center;gap:20px;padding-top:24px;padding-bottom:
 h1{font-size:26px;margin:0;letter-spacing:-.02em;line-height:1.2}h2{font-size:18px;margin:0 0 14px;letter-spacing:-.01em}h3{font-size:16px;margin:0}
 .soft{color:var(--soft)}.small{font-size:14px}.num{font-variant-numeric:tabular-nums}
 nav{display:flex;background:var(--fill);border-radius:999px;padding:4px;margin-left:auto}
-nav[hidden]+#improve{margin-left:auto}.wishes{display:grid;gap:12px}.wishes:empty{display:none}.wish{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px;overflow-wrap:anywhere;white-space:pre-line}dialog textarea{width:100%;resize:vertical;font:inherit;color:inherit;background:var(--fill);border:1px solid var(--line);border-radius:14px;padding:12px}details textarea{margin-top:8px;font-size:13px}
+#tools{display:flex;gap:16px;white-space:nowrap}nav[hidden]+#tools{margin-left:auto}.wishes{display:grid;gap:12px}.wishes:empty{display:none}.wish{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px;overflow-wrap:anywhere;white-space:pre-line}dialog textarea{width:100%;resize:vertical;font:inherit;color:inherit;background:var(--fill);border:1px solid var(--line);border-radius:14px;padding:12px}details textarea{margin-top:8px;font-size:13px}
 nav button{border:0;background:none;color:var(--soft);font:inherit;font-weight:600;padding:8px 18px;border-radius:999px;cursor:pointer}
 nav button[aria-current=page]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
 .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:18px;padding-bottom:56px}.grid>*{grid-column:span 12;min-width:0}
@@ -65,19 +65,32 @@ details summary{cursor:pointer;color:var(--accent);font-weight:650;margin-top:14
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.three>div{background:var(--fill);border-radius:16px;padding:14px;border-top:4px solid var(--c)}.three b{display:block;font-size:19px;letter-spacing:-.01em;margin:2px 0}@media(max-width:560px){.three{grid-template-columns:1fr}}
 .head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 18px;flex-wrap:wrap;margin-bottom:14px}.head h2{margin:0 0 4px}.segs{display:flex;gap:8px;flex-wrap:wrap}.segs .seg{flex-wrap:wrap}@media(max-width:560px){.seg button{padding:7px 11px}}
 .debts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
-@media(max-width:700px){header{gap:12px}nav{margin:0;width:100%;overflow-x:auto}nav button{flex:1 0 auto;padding:8px 12px}main,header{padding-left:16px;padding-right:16px}.card{padding:18px}.hide-small{display:none}}
+@media(max-width:700px){header{gap:12px}nav{margin:0;width:100%;overflow-x:auto}nav button{flex:1 0 auto;padding:8px 12px}main,header{padding-left:16px;padding-right:16px}.card{padding:18px}.hide-small{display:none}
+.item input,input,select,textarea{font-size:16px!important}}
+.tabs nav i{display:none}
+@media(max-width:700px){.tabs body{padding-bottom:84px}.tabs h1{font-size:22px}.tabs #tools{margin-left:auto;gap:12px;font-size:13px}.tabs header{gap:8px}
+.tabs nav{position:fixed;left:0;right:0;bottom:0;z-index:8;border-radius:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);overflow:visible}
+.tabs nav button{flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:3px;padding:6px 0;font-size:clamp(9.5px,2.7vw,12px);letter-spacing:-.02em;border-radius:12px;white-space:nowrap}.tabs nav button[aria-current=page]{background:none;box-shadow:none;color:var(--accent)}
+.tabs nav i{display:block}.tabs nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
+.tabs #toast{bottom:96px}}
+#paper{width:min(960px,calc(100vw - 16px));max-width:none;height:calc(100dvh - 24px);max-height:none;padding:0;overflow:hidden}#paper iframe{border:0;width:100%;height:calc(100% - 56px);background:var(--bg);display:block}#paper>div{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 18px}
+.how{margin:0;padding-left:20px;display:grid;gap:6px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<header><div><h1 id="hello">All-in finance</h1><div class="soft small" id="date"></div></div><nav aria-label="Pages"></nav><button id="improve" type="button" class="link">Improve this app</button></header>
+<header><div><h1 id="hello">All-in finance</h1><div class="soft small" id="date"></div></div><nav aria-label="Pages"></nav><span id="tools"><button id="data" type="button" class="link">Your data</button><button id="improve" type="button" class="link">Improve this app</button></span></header>
 <div id="excel" hidden><div class="note"><b>The workbook is open in Excel.</b> Save and close it there, so this app can save what you add.</div></div>
 <main id="main" aria-live="off"><p class="soft">Opening…</p></main>
 <dialog id="dialog"></dialog>
+<dialog id="paper" aria-label="Weekly report"></dialog>
 <div id="toast" role="status"></div>
 <script>
 'use strict';
 const $ = (s) => document.querySelector(s);
+// On the phone the app runs inside the browser (see ../phone). On a computer this is not there.
+const phone = window.phone ?? null, device = phone ? 'phone' : 'computer';
+if (phone) document.documentElement.classList.add('tabs');
 const pages = { today: 'Today', plan: 'Plan', debts: 'Debts', installments: 'Installments', goals: 'Goals', history: 'History' };
 const icons = { Groceries: '🛒', 'Eating out': '🌮', 'Gas and car': '⛽️', Shopping: '🛍️', 'Food delivery': '🛵', Subscriptions: '📺', Health: '💊', Gifts: '🎁', 'Transport and travel': '✈️', 'Bills and utilities': '💡', Other: '✨', Salary: '💵', Bonus: '🎉', 'Stock plan sale': '📈', Rent: '🏠', Insurance: '🛡️', 'Convenience stores': '🥤', 'Bank fees and interest': '🏦' };
 let S, page = pages[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
@@ -120,10 +133,11 @@ const readNumber = (text) => { const t = String(text).replace(/[$,\s]/g, ''); re
 const card = (size, ...kids) => el('section', { class: `card ${size}` }, ...kids);
 
 async function ask(path, data, headers = {}) {
+  if (phone) { const { ok, answer } = await phone.ask(path, data, headers); if (!ok) throw new Error(answer.problem); return answer; }
   let r;
   try { r = await fetch(`/api/${path}`, { method: 'POST', headers: { 'x-all-in-finance': '1', ...headers }, body: data instanceof Blob ? data : JSON.stringify(data ?? null) }); }
   catch { throw new Error('The app is not running. Open "All-in finance" again.'); }
-  const answer = await r.json();
+  const answer = r.headers.get('content-type') === 'application/octet-stream' ? await r.arrayBuffer() : await r.json();
   if (!r.ok) throw new Error(answer.problem);
   return answer;
 }
@@ -484,7 +498,7 @@ function statementsCard() {
   return count ? card('', el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', { style: 'flex:1;min-width:220px' }, el('h2', { style: 'margin-bottom:4px' }, count === 1 ? '1 statement should be ready to upload' : `${count} statements should be ready to upload`), el('div', { class: 'soft small' }, ready.map((d) => `${shortName(d.account)}, ${d.missing > 1 ? `${d.missing} statements since` : 'closed about'} ${when(d.closes)}`).join(' · '))), el('button', { class: 'main', onclick: () => $('#pdfs').click() }, 'Choose files'))) : null;
 }
 function statementsBox() {
-  const status = el('div', { role: 'status', style: 'text-align:left' }), again = el('button', { class: 'link', onclick: () => read([]) }, 'Read the statements folder');
+  const status = el('div', { role: 'status', style: 'text-align:left' }), again = el('button', { class: 'link', onclick: () => read([]) }, phone ? 'Read my statements again' : 'Read the statements folder');
   async function read(list) {
     if (uploading) return;
     status.replaceChildren(); again.disabled = true;
@@ -591,7 +605,7 @@ function installments() {
     el('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap' }, el('div', { class: 'soft small num' }, `${p.billed} of ${p.of} billed. ${show(p.owed)} left${p.extra >= .5 ? `, plus about ${show(p.extra)} in fees and interest` : ', no interest'}. Last payment in ${monthYear(p.ends)}.`), el('button', { class: 'link small', style: 'padding:0', 'aria-label': `Change ${p.name}`, onclick: () => edit(p) }, 'Change'))); };
   const add = el('button', { class: 'main', onclick: () => planDialog() }, 'Add a plan');
   if (!S.cards.length) return [card('', el('h2', {}, 'Installments'), el('p', { class: 'soft', style: 'margin:0' }, 'Purchases that a card splits in monthly payments show here. You have no cards in your plan.'))];
-  if (!live.length) return [card('', el('h2', {}, 'Installments'), el('p', { class: 'soft' }, 'No installments on your cards. Press Read the statements folder in Today to look again, or add one.'), add)];
+  if (!live.length) return [card('', el('h2', {}, 'Installments'), el('p', { class: 'soft' }, `No installments on your cards. Press ${phone ? 'Read my statements again' : 'Read the statements folder'} in Today to look again, or add one.`), add)];
   return [card('w5 hero', el('h2', { style: 'margin-bottom:8px' }, 'Installments not billed yet'), whyNumber(el('div', { class: 'big num', style: 'font-size:46px' }, usd(owed)), 'Installments not billed yet', whyOwedPlans), el('div', { class: 'soft num' }, second(owed)), el('div', { style: 'margin-top:14px;font-weight:650' }, `${times(live.length, 'plan')}. The last payment is in ${monthYear(`${last.m}-01`)}`), el('div', { class: 'small num', style: 'margin-top:10px;color:var(--hero-soft);max-width:330px' }, `This is part of what you owe on your cards, not extra.${extra >= .5 ? ` Fees and interest add about ${usd(extra)} more.` : ''}`), el('div', { style: 'margin-top:18px' }, add)),
     card('w7', el('h2', { style: 'margin-bottom:4px' }, 'What you pay each month'), said('By the month each bill is due.'), el('div', { style: 'margin-top:14px' }, rows.map((r) => el('div', { style: 'margin-bottom:14px' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px;font-size:15px' }, el('span', {}, monthYear(`${r.m}-01`)), whyNumber(el('b', { class: 'num' }, `${usd(r.usd)}`), `Installments in ${monthYear(`${r.m}-01`)}`, () => [lines([...r.list.map((x) => [x.name, x.usd, x.card]), ['Together', r.usd, second(r.usd), true]])])), el('div', { class: 'bar', style: 'height:10px;margin-top:5px', 'aria-hidden': 'true' }, el('i', { style: `width:${r.usd / top * 100}%;background:var(--out)` })), ends.has(r.m) ? el('div', { class: 'soft small', style: 'margin-top:4px' }, `Ends: ${ends.get(r.m).join(', ')}`) : null)))),
     graph(),
@@ -742,7 +756,7 @@ function history() {
     list.replaceChildren(...rows.slice(0, limit).map((e) => el('div', { class: 'row' }, el('div', { class: 'date num' }, el('span', {}, when(e.date, { month: 'short' })), el('b', {}, when(e.date, { day: 'numeric' }))), el('div', { class: 'grow' }, el('div', { style: 'font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, e.what), el('div', { class: 'soft small' }, [e.category, e.account, e.from === 'You, on the statement' || e.from === 'Statement and you' ? 'typed, and on the statement' : ''].filter(Boolean).join(' · '))), el('div', { class: 'right num' }, el('div', { class: e.type === 'Income' || e.type === 'Money back' ? 'plus' : '', style: 'font-weight:650' }, `${e.type === 'Income' || e.type === 'Money back' ? '+' : ''}${own(e.amount, e.currency, true)}`), el('div', { class: 'soft small' }, e.type === 'Not counted' ? 'Not counted' : other(e.amount, e.currency))), el('button', { class: 'plain', 'aria-label': `Change ${e.what}`, onclick: () => editDialog(e) }, 'Change'))), rows.length > limit ? el('button', { class: 'plain', style: 'margin-top:12px', onclick: () => show(limit + 200) }, `Show more, ${rows.length - limit} left`) : '', rows.length ? '' : el('p', { class: 'soft' }, 'Nothing matches.'));
   }
   show();
-  return [standsOut(), card('w8', totals, el('div', { class: 'fields' }, searchLabel, monthLabel), el('label', { class: 'switch', style: 'border:0' }, moved, el('span', {}, 'Also show card payments and transfers')), list), card('w4', el('h2', {}, 'Where it went'), bars, S.hasReport ? el('p', { class: 'small', style: 'margin:18px 0 0' }, el('a', { href: '/report', target: '_blank', style: 'color:var(--accent);font-weight:650' }, 'Open the weekly report')) : null)];
+  return [standsOut(), card('w8', totals, el('div', { class: 'fields' }, searchLabel, monthLabel), el('label', { class: 'switch', style: 'border:0' }, moved, el('span', {}, 'Also show card payments and transfers')), list), card('w4', el('h2', {}, 'Where it went'), bars, S.hasReport ? el('p', { class: 'small', style: 'margin:18px 0 0' }, phone ? el('button', { class: 'link', onclick: openReport }, 'Open the weekly report') : el('a', { href: '/report', target: '_blank', style: 'color:var(--accent);font-weight:650' }, 'Open the weekly report')) : null)];
 }
 function editDialog(e) {
   const [a, what] = field('What for', { required: true, value: e.what }), [b, amount] = field(`Amount${inWord(e.currency)}`, amountInput(e.amount)), [c, date] = field('Date', { type: 'date', required: true, value: e.date });
@@ -773,11 +787,12 @@ function standsOut() {
 
 // ---------- upload
 let uploading = false;
+// A phone does not know files such as .qfx, and would not let the person pick them. The app checks the kind anyway.
 const TYPES = '.pdf,.csv,.xlsx,.ofx,.qfx,.qbo,.txt,.tsv';
 /** A place to drop files. */
 function dropBox(use, id, text, extra) {
-  const files = el('input', { type: 'file', accept: TYPES, multiple: true, hidden: true, onchange: () => { const list = [...files.files]; files.value = ''; use(list); } });
-  const box = el('div', { class: 'drop' }, el('div', { style: 'font-weight:650' }, 'Drop your files here'), el('div', { class: 'soft small', style: 'margin:4px auto 14px;max-width:460px' }, text), el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap' }, el('button', { type: 'button', class: 'main', id, onclick: () => files.click() }, 'Choose files'), extra), files, el('div', { class: 'soft small', style: 'margin-top:12px' }, 'PDF, CSV, Excel, OFX, QFX or QBO'));
+  const files = el('input', { type: 'file', accept: phone ? '' : TYPES, multiple: true, hidden: true, onchange: () => { const list = [...files.files]; files.value = ''; use(list); } });
+  const box = el('div', { class: 'drop' }, el('div', { style: 'font-weight:650' }, phone ? 'Pick the files from your phone' : 'Drop your files here'), el('div', { class: 'soft small', style: 'margin:4px auto 14px;max-width:460px' }, text), el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap' }, el('button', { type: 'button', class: 'main', id, onclick: () => files.click() }, 'Choose files'), extra), files, el('div', { class: 'soft small', style: 'margin-top:12px' }, 'PDF, CSV, Excel, OFX, QFX or QBO'));
   box.ondragover = (e) => { e.preventDefault(); box.classList.add('over'); }; box.ondragleave = () => box.classList.remove('over');
   box.ondrop = (e) => { e.preventDefault(); box.classList.remove('over'); if (e.dataTransfer.files.length) use([...e.dataTransfer.files]); };
   return box;
@@ -826,8 +841,8 @@ function aboutYou() {
   show();
   const form = el('form', { style: 'display:grid;gap:20px;max-width:520px', onsubmit: (e) => { e.preventDefault(); act(async () => { S = await ask('who', { ...w, name: name.value, owner: owner.value }); go(1); }); } }, a,
     el('div', {}, el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Where do you have bank accounts?'), segment([['US', 'United States'], ['MX', 'Mexico'], ['both', 'Both']], w.countries, (x) => { w.countries = x; show(); }, 'Countries')), main, b, said('With your full name, transfers between your own accounts are not counted as spending.'), el('div', {}, el('button', { class: 'main' }, 'Next')));
-  return [card('w7', el('h2', { style: 'font-size:24px;margin-bottom:8px' }, 'Upload your statements, get your plan'), el('p', { class: 'soft', style: 'margin:0 0 24px' }, 'The app files each statement in its month, works out your pay, bills and spending, and makes a plan for your year.'), form),
-    card('w5 hero', el('h2', { style: 'margin-bottom:8px' }, 'It stays on your computer'), el('div', { class: 'soft', style: 'max-width:330px' }, 'Your statements and your plan are files in one folder here. The app does not send them anywhere, and it never asks for a bank password.'))];
+  return [installCard(true), card('w7', el('h2', { style: 'font-size:24px;margin-bottom:8px' }, 'Upload your statements, get your plan'), el('p', { class: 'soft', style: 'margin:0 0 24px' }, 'The app files each statement in its month, works out your pay, bills and spending, and makes a plan for your year.'), form),
+    card('w5 hero', el('h2', { style: 'margin-bottom:8px' }, `It stays on your ${device}`), el('div', { class: 'soft', style: 'max-width:330px' }, phone ? 'Your statements and your plan are kept only on this phone. The app does not send them anywhere, and it never asks for a bank password.' : 'Your statements and your plan are files in one folder here. The app does not send them anywhere, and it never asks for a bank password.'), el('div', { style: 'margin-top:18px' }, el('button', { type: 'button', class: 'link', style: 'color:inherit', onclick: yourData }, 'I have a backup')))];
 }
 function yourStatements() {
   const list = el('div', { role: 'status', style: 'margin-top:14px' }), next = el('button', { class: 'main', onclick: () => build() }, 'Build my plan'), status = el('div', { class: 'soft small', role: 'status' });
@@ -935,17 +950,66 @@ async function improve() {
   function fill() {
     list.replaceChildren(...r.list.filter((x) => !x.done).map(one), ...r.list.filter((x) => x.done).reverse().map(one));
     const text = el('textarea', { rows: 6, readOnly: true, value: r.prompt, 'aria-label': 'Prompt for Claude' }), more = el('details', {}, el('summary', { class: 'soft small' }, 'See the prompt'), text);
-    hand.replaceChildren(...(r.prompt ? [el('h3', {}, 'Have Claude build it'), el('p', { class: 'soft small', style: 'margin:0' }, 'Open the folder of this app in Claude Code and paste the prompt. It has what you wrote above and where you bank, but no names or amounts, unless you wrote them.'), more,
+    hand.replaceChildren(...(r.prompt ? [el('h3', {}, 'Have Claude build it'), el('p', { class: 'soft small', style: 'margin:0' }, `${phone ? 'On a computer, open' : 'Open'} the folder of this app in Claude Code and paste the prompt. It has what you wrote above and where you bank, but no names or amounts, unless you wrote them.`), more,
       el('button', { type: 'button', class: 'plain', onclick: async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(r.prompt); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy the prompt'; }, 2500); } catch { more.open = true; text.focus(); text.select(); } } }, 'Copy the prompt')] : []));
   }
   try { r = await ask('requests'); } catch (e) { return toast(e.message); }
   fill();
-  popup('What would make this app better for you?', [el('p', { class: 'soft small', style: 'margin:0' }, 'Something missing, confusing or wrong. It is saved on this computer and is not sent to anyone.'), words, list, hand], 'Save request', async () => {
+  popup('What would make this app better for you?', [el('p', { class: 'soft small', style: 'margin:0' }, `Something missing, confusing or wrong. It is saved on this ${device} and is not sent to anyone.`), words, list, hand], 'Save request', async () => {
     await ask('requests', { do: 'add', text: words.value, page: S?.needsSetup ? 'Setup' : pages[page] });
     setTimeout(improve); // Shows the list again, with the new one and its prompt.
   }, 'Close');
 }
 $('#improve').addEventListener('click', improve);
+
+// ---------- the person's data: backup, restore and the workbook
+const ago = (iso) => Math.round((Date.parse(S.today) - Date.parse(iso)) / 864e5);
+async function giveFile(question, name, type) {
+  const bytes = await ask(question);
+  if (phone) return phone.give(name, type, bytes);
+  const a = el('a', { href: URL.createObjectURL(new Blob([bytes], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  return true;
+}
+const saveBackup = () => act(async () => { if (await giveFile('backup', `All-in finance backup ${S.today}.zip`, 'application/zip')) toast('Backup ready. Keep it somewhere safe.'); S = await ask('state'); draw(); });
+function yourData() {
+  if (!S) return;
+  const file = el('input', { type: 'file', accept: phone ? '' : '.zip', hidden: true }), chosen = el('div', { class: 'small', role: 'status' }), full = !S.needsSetup || S.filed.length > 0;
+  let backup = null;
+  file.onchange = () => { backup = file.files[0] ?? null; chosen.replaceChildren(backup ? el('div', { class: 'note' }, full ? `“${backup.name}” will replace everything in the app on this ${device}. The two are not mixed.` : `“${backup.name}” is ready to restore.`) : ''); const b = $('#dialog .main'); if (b) b.hidden = !backup; };
+  const close = () => $('#dialog').close();
+  popup('Your data', [
+    said(phone ? 'Everything is kept only on this phone. If you delete the app or lose the phone, it is gone, so save a backup now and then.' : 'Everything is kept in one folder on this computer.'),
+    full ? el('div', {}, el('h3', {}, 'Save a backup'), said(`One file with your statements and your plan. ${S.lastBackup ? `Last one: ${when(S.lastBackup)}.` : 'You have not saved one yet.'} It has your bank details, so keep it private.`), el('div', { style: 'margin-top:10px;display:flex;gap:10px;flex-wrap:wrap' }, el('button', { type: 'button', class: 'plain', onclick: () => { close(); saveBackup(); } }, 'Save a backup'), S.needsSetup ? null : el('button', { type: 'button', class: 'plain', onclick: () => { close(); act(() => giveFile('workbook', 'All-in finance.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')); } }, 'Get the Excel file'))) : null,
+    el('div', {}, el('h3', {}, 'Restore a backup'), said(`Use it on a new ${device}, or to bring your data from ${phone ? 'your computer' : 'your phone'}. The phone and the computer do not update each other.`), el('div', { style: 'margin-top:10px' }, el('button', { type: 'button', class: 'plain', onclick: () => file.click() }, 'Choose the backup file'), file), chosen),
+    installCard(false),
+    phone ? el('p', { class: 'soft small', style: 'margin:0' }, 'Free software under the GPLv3 license, without any warranty. ', el('a', { href: 'https://github.com/ag-scribbles/all-in-finance', target: '_blank', rel: 'noopener', style: 'color:var(--accent)' }, 'See the code')) : null,
+  ], 'Restore this backup', async () => {
+    if (!backup) return;
+    S = await ask('restore', backup); editing = null; W.step = null; W.draft = null; page = 'today'; draw(); scrollTo(0, 0); toast('Your data is back');
+  }, 'Close');
+  $('#dialog .main').hidden = true;
+}
+$('#data').addEventListener('click', yourData);
+/** How to add the app to the phone. On an iPhone the app on the Home Screen keeps its own data, so this comes before the first statement. */
+function installCard(first) {
+  if (!phone || phone.installed) return null;
+  const steps = phone.apple ? ['Open this page in Safari and press Share.', 'Choose Add to Home Screen.', 'Open All-in finance from your Home Screen.'] : ['Open the browser menu.', 'Choose Add to Home screen or Install app.', 'Open All-in finance from your apps.'];
+  const how = phone.canInstall ? el('button', { type: 'button', class: first ? 'main' : 'plain', onclick: () => phone.install() }, 'Install') : el('ol', { class: 'how small' }, steps.map((x) => el('li', {}, x)));
+  const text = first && phone.apple ? 'Do this before you start. The app on your Home Screen keeps its own data, apart from this page.' : 'It opens like any other app, and works without internet.';
+  return first ? card('', el('h2', { style: 'margin-bottom:4px' }, 'Put it on your phone first'), el('p', { class: 'soft small', style: 'margin:0 0 12px' }, text), how) : el('div', {}, el('h3', {}, 'Put it on your phone'), said(phone.apple ? 'The app on your Home Screen keeps its own data. Save a backup here and restore it there.' : text), el('div', { style: 'margin-top:10px' }, how));
+}
+addEventListener('can-install', () => { if (S?.needsSetup && W.step === 0 && !document.activeElement?.closest?.('main input')) draw(); });
+/** The phone can lose what a computer keeps, so it reminds every two weeks. */
+const backupCard = () => (!phone || (S.lastBackup && ago(S.lastBackup) < 14) ? null : card('', el('div', { style: 'display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', { class: 'grow' }, el('b', {}, S.lastBackup ? `Your last backup is from ${when(S.lastBackup)}` : 'Save your first backup'), said('Your data is only on this phone. Keep a copy somewhere else.')), el('button', { class: 'plain', onclick: saveBackup }, 'Save a backup'))));
+async function openReport() {
+  try {
+    const { html } = await ask('report'), d = $('#paper');
+    // It cannot reach the app or its data, only show itself.
+    d.replaceChildren(el('div', {}, el('b', {}, 'Weekly report'), el('button', { type: 'button', class: 'link', onclick: () => d.close() }, 'Close')), el('iframe', { title: 'Weekly report', sandbox: 'allow-scripts', srcdoc: html }));
+    d.showModal();
+  } catch (e) { toast(e.message); }
+}
+const tabIcons = { today: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', plan: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4', debts: 'M3 6h18v12H3zM3 10h18M7 15h3', installments: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.9A9 9 0 0 1 20.1 8H16z', goals: 'M5 21V4h12l-2 4 2 4H5', history: 'M4 6h16M4 12h16M4 18h10' };
 
 // ---------- page
 function draw() {
@@ -954,11 +1018,11 @@ function draw() {
   $('#date').textContent = when(S.today, { weekday: 'long', month: 'long', day: 'numeric' });
   $('#excel').hidden = !S.openInExcel; $('nav').hidden = !!S.needsSetup;
   if (S.needsSetup) return $('#main').replaceChildren(el('div', { class: 'grid' }, setupPage().filter(Boolean)));
-  $('nav').replaceChildren(...Object.entries(pages).map(([k, t]) => el('button', { 'aria-current': k === page && !editing ? 'page' : null, onclick: () => { editing = null; page = k; location.replace(`#${k}`); draw(); scrollTo(0, 0); } }, t)));
-  $('#main').replaceChildren(el('div', { class: 'grid' }, (editing ? editPage : { today, plan, debts, installments, goals, history }[page])().filter(Boolean)));
+  $('nav').replaceChildren(...Object.entries(pages).map(([k, t]) => el('button', { 'aria-current': k === page && !editing ? 'page' : null, onclick: () => { editing = null; page = k; location.replace(`#${k}`); draw(); scrollTo(0, 0); } }, el('i', { 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: tabIcons[k] }))), t)));
+  $('#main').replaceChildren(el('div', { class: 'grid' }, (editing ? editPage : { today: () => [...today(), backupCard()], plan, debts, installments, goals, history }[page])().filter(Boolean)));
 }
 async function refresh(first) {
-  if (busy || uploading || editing || (S?.needsSetup && !first) || $('#dialog').open || (!first && document.activeElement?.closest?.('main input, main select'))) return;
+  if (busy || uploading || editing || (S?.needsSetup && !first) || $('#dialog').open || $('#paper').open || (!first && document.activeElement?.closest?.('main input, main select'))) return;
   try { const next = await ask('state'); if (busy || $('#dialog').open) return; if (first || JSON.stringify(next) !== JSON.stringify(S)) { S = next; if (!editing) draw(); if (page === 'today' && first) $('#amount')?.focus({ preventScroll: true }); } }
   catch (e) { if (first) $('#main').replaceChildren(el('div', { class: 'note' }, e.message)); else toast(e.message); }
 }

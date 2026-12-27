@@ -2,9 +2,20 @@
 
 Upload your bank statements. The app puts each one in the folder of its month, works out your pay, bills and spending, and makes a plan for your year: what you can spend this week, how to pay your cards, and when you reach your goals.
 
-It runs on your own computer. Your statements are never sent anywhere, and it never asks for a bank password. With accounts in both countries, it downloads the public dollar to peso rate once a day, and nothing else.
+It runs on your own computer or phone. Your statements are never sent anywhere, and it never asks for a bank password. With accounts in both countries, it downloads the public dollar to peso rate once a day, and nothing else.
 
-## Open it
+## On an iPhone or Android phone
+
+Open **https://ag-scribbles.github.io/all-in-finance/** and add it to your Home Screen:
+
+- iPhone: in Safari, press Share, then Add to Home Screen. Open it from there before you add statements, because the app on the Home Screen keeps its own data.
+- Android: in Chrome, open the menu, then Add to Home screen or Install app.
+
+It works without internet after the first time. The web page only delivers the app. Your statements and your plan stay on the phone, so if you delete the app or lose the phone, they are gone: press **Your data**, then Save a backup, now and then. The backup is not encrypted, so keep it private.
+
+The phone and the computer do not update each other. To move from one to the other, save a backup in one and restore it in the other. Restoring replaces what was there.
+
+## Open it on a computer
 
 1. Install [Node.js](https://nodejs.org/en/download) 22.18 or newer (on a Mac with Homebrew: `brew install node`).
 2. Double-click `All-in finance.command` on a Mac, or `All-in finance.bat` on Windows. The first time it downloads its parts, so it needs internet. If a Mac says it cannot check the file, right-click it and pick Open.
@@ -23,6 +34,7 @@ Everything about you is in the folder `My finances`, next to this file:
 - `setup.json` and `settings.json`: what you confirmed in the setup.
 - `requests.json`: what you asked to improve.
 - `reports/`: a weekly report and a list of every transaction.
+- `data/before restore.zip`: what was there before the last backup you restored.
 - `data/backups/`: copies of the workbook, one for each day it changed and one before each change of plan.
 
 To share the app, copy this folder **without** `My finances`. To start again, move `My finances` somewhere else. To keep your files in another place: `npm start -- --root /path/to/folder`.
@@ -54,9 +66,10 @@ Click "Improve this app" at the top of any screen and write what you need. Reque
 ## For developers
 
 - `src/` reads statements, `app/` is the plan and the screen (`page.html`), `sample/` makes the made-up people, `test/` has the tests.
+- `phone/` puts the same app inside a web page: small stand-ins for the parts of Node it uses, files kept in the browser's database, and `offline.js` so it opens without internet. `npm run phone` makes it in `phone/site`. Each push to `main` tests and publishes it (`.github/workflows/phone.yml`).
 - `npm test` runs the tests and `npm run check` checks the types.
 - The workbook is the only place where numbers are kept. Hidden cells `O1` to `O3` of Entries and `N1` to `N3` of Lists hold what the app has to remember.
 
-## License of its parts
+## License
 
-The workbook is calculated by [HyperFormula](https://hyperformula.handsontable.com), used under the GPLv3. If you give this app to others, the GPLv3 asks you to give them the source code under the same license, or you can buy a commercial license. The other parts (fflate, PDF.js, read-excel-file) are MIT or Apache 2.0.
+Free software under the [GPLv3](LICENSE), without any warranty: anyone may use, change and share it, with its source code and under the same license. The workbook is calculated by [HyperFormula](https://hyperformula.handsontable.com), also under the GPLv3. The other parts (fflate, PDF.js, read-excel-file) are MIT or Apache 2.0.

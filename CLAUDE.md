@@ -34,6 +34,7 @@ When nothing is open, or the person asks what else could be better, suggest up t
 ## How it is built
 
 - `src/` reads statements. `app/` is the plan, the local server and the screen (`app/page.html`, plain JavaScript, no build step). `sample/` makes the made-up people. `test/` has the tests.
+- `app/engine.ts` answers what the screen asks. `app/server.ts` brings it to a computer and `phone/` to a phone, so `app/` and `src/` may use from Node only what `phone/fs.ts`, `crypto.ts` and `node.ts` have. After a change there or in the screen, run `npm run phone` and try `phone/site` in a phone-sized window too.
 - The workbook `All-in finance.xlsx` is the only place where numbers are kept. Never clear the hidden cells `O1` to `O3` of Entries and `N1` to `N3` of Lists.
 - It must work for someone with accounts in the US, in Mexico, or in both, with either main currency. People with one country never see an exchange rate.
 - Keep HyperFormula at 3.5.0, and add a new package only if there is no simple way without it.

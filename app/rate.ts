@@ -45,6 +45,9 @@ export class Rate {
     if (existsSync(this.file)) this.saved = JSON.parse(readFileSync(this.file, 'utf8')) as Saved;
   }
 
+  /** Reading statements downloads the rates of their dates. This takes them, so past transfers count at once. */
+  reload(): void { if (existsSync(this.fxFile)) this.rates = { ...this.rates, ...(JSON.parse(readFileSync(this.fxFile, 'utf8')) as Rates) }; }
+
   private get fxFile(): string { return join(this.root, 'data', 'fx.json'); }
   private get file(): string { return join(this.root, 'data', 'rate.json'); }
 
