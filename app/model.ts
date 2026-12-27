@@ -432,6 +432,20 @@ export function weekEdits(book: Workbook, today: string): Edit[] {
   return value === s(book.get(ENTRIES, WEEKS)) ? [] : [{ sheet: ENTRIES, cell: WEEKS, value }];
 }
 
+/** What each payment of a day leaves, one after the other, with the money that comes in first. The Calendar sheet has only the end of the day. */
+function oneByOne<T extends { date: string; kind: string; usd: number; done: boolean; cash: number | null }>(list: T[]): T[] {
+  const out = [...list].sort((a, b) => a.date.localeCompare(b.date) || Number(b.kind === 'Income') - Number(a.kind === 'Income'));
+  let date = '', later = 0;
+  for (let i = out.length - 1; i >= 0; i--) {
+    const x = out[i]!;
+    if (x.date !== date) { date = x.date; later = 0; }
+    if (x.done || x.cash === null) continue;
+    out[i] = { ...x, cash: x.cash - later };
+    later += x.kind === 'Income' ? x.usd : -x.usd;
+  }
+  return out;
+}
+
 export function stateOf(book: Workbook, today: string) {
   const now = toSerial(today), monday = mondayOf(today);
   const goal = (label: string, column = 'C') => book.get('Goals', `${column}${rowOf(book, 'Goals', label)}`);
@@ -450,7 +464,7 @@ export function stateOf(book: Workbook, today: string) {
     today, year, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: facts.limit + over.carry, base: facts.limit, spent: spent(monday, monday + 7), start: toDate(weeks.start), ...over },
     fx: n(book.value('fx')), pay: n(book.value('pay')), living: n(book.value('living')), livingCurrency: s(book.value('living_cur')), payCurrency: s(book.value('pay_cur')),
     balance: { amount: n(book.value('cash_now')), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')) },
-    results: results(book), future: futureOf(book), once: onceRows(book), upcoming: items, since: sinceBalance(book, now).map((x) => x.row),
+    results: results(book), future: futureOf(book), once: onceRows(book), upcoming: oneByOne(items), since: sinceBalance(book, now).map((x) => x.row),
     debts: debtsOf(book).map((d) => ({
       name: d.name, kind: d.kind, currency: d.currency, start: n(book.get('Debts', `D${d.row}`)), rate: n(book.get('Debts', `E${d.row}`)), owed: n(book.get('Debts', `F${d.row}`)), usd: n(book.get('Debts', `G${d.row}`)),
       free: typeof book.get('Debts', `I${d.row}`) === 'number' ? day(book.get('Debts', `I${d.row}`)) : s(book.get('Debts', `I${d.row}`)),

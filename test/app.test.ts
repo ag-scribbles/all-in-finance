@@ -312,3 +312,10 @@ test('app: a week closes in the workbook, and late spending corrects it', () => 
   const later = next.change({ do: 'add', date: '2027-01-06', what: 'Late', type: 'Spending', category: 'Groceries', account: '', amount: base + 40, currency: 'USD' }).week;
   near(later.carry, -40); near(later.covered, 0);
 });
+
+test('app: payments on the same day show what is left after each one', () => {
+  const list = open('2026-12-28').store.state(), day = '2027-01-01', same = list.upcoming.filter((u) => u.date === day && !u.done), end = list.results.cash.find((c) => c.date === day)!.cash;
+  assert.ok(same.length > 1);
+  near(same.at(-1)!.cash!, end);
+  same.slice(1).forEach((u, i) => near(u.cash!, same[i]!.cash! + (u.kind === 'Income' ? u.usd : -u.usd)));
+});
