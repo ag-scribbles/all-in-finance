@@ -1,0 +1,1 @@
+{ "compilerOptions": { "target": "ESNext", "lib": ["ESNext", "DOM"], "module": "NodeNext", "moduleResolution": "NodeNext", "strict": true, "noUncheckedIndexedAccess": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "noEmit": true, "allowJs": true, "skipLibCheck": true, "types": ["node"] }, "include": ["src", "app", "test"] }

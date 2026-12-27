@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly earnings and expenses</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f9f9f9; --surface: #fff; --ink: #191919; --ink-2: #666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --earned: #257de0; --spent: #f47230; --warn: #fbb315;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c; --grid: #303030; --axis: #474747; --earned: #338ced; --spent: #e76624; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 16px; margin: 0 0 12px; }
+.bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; }
+select, button { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: 6px 10px; }
+button { cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+:focus-visible { outline: 2px solid var(--earned); outline-offset: 2px; }
+section { background: var(--surface); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+.figures { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 20px; align-items: end; }
+.label { color: var(--ink-2); }
+.hero { font-size: 48px; font-weight: 600; line-height: 1.1; }
+.figure { font-size: 26px; font-weight: 600; }
+.key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.muted { color: var(--ink-2); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; color: var(--ink-2); }
+th, td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.d { white-space: nowrap; }
+.notice { display: flex; gap: 10px; }
+.notice ul { margin: 4px 0 0; padding-left: 18px; }
+.notice .icon { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--warn); color: #0b0b0b; font-weight: 700; text-align: center; line-height: 20px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; }
+.chart text { fill: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 8px; padding: 8px 12px; font-size: 13px; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+.legend { display: flex; gap: 16px; margin-bottom: 8px; }
+@media (max-width: 720px) { .figures, .two { grid-template-columns: 1fr; } .hero { font-size: 40px; } }
+@media print { .controls { display: none; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+const data = /*DATA*/null;
+const state = { week: data.weeks.length - 1, currency: data.baseCurrency };
+
+/** Builds elements. Text always goes in as text, never as HTML. */
+function el(tag, props = {}, ...children) {
+  const svg = ['svg', 'rect', 'path', 'line', 'text', 'g'].includes(tag);
+  const node = svg ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else if (value !== undefined && value !== false) node.setAttribute(key, value);
+  }
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  return node;
+}
+const money = (n, currency = state.currency) => {
+  const text = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${n < 0 && Math.abs(n) >= 0.005 ? '\u2212' : ''}$${text}${data.both ? ` ${currency}` : ''}`;
+};
+const day = (date, options = { month: 'short', day: 'numeric' }) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' });
+const range = (w) => `${day(w.start)} \u2013 ${day(w.end, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+const key = (color) => el('span', { class: 'key', style: `background:var(--${color})` });
+const table = (head, rows) => el('div', { class: 'scroll' }, el('table', {},
+  el('thead', {}, el('tr', {}, head.map(([text, cls]) => el('th', { class: cls, scope: 'col' }, text)))),
+  el('tbody', {}, rows.map((r) => el('tr', {}, r.map((c, i) => el('td', { class: head[i][1] }, c)))))));
+
+function controls() {
+  const select = el('select', { 'aria-label': 'Week', onchange: (e) => { state.week = Number(e.target.value); render(); } },
+    data.weeks.map((w, i) => el('option', { value: i, selected: i === state.week }, range(w))).reverse());
+  const currency = el('select', { 'aria-label': 'Currency', onchange: (e) => { state.currency = e.target.value; render(); } },
+    ['USD', 'MXN'].map((c) => el('option', { value: c, selected: c === state.currency }, c === 'USD' ? 'US dollars' : 'Mexican pesos')));
+  const step = (n, text) => el('button', { disabled: !data.weeks[state.week + n], onclick: () => { state.week += n; render(); } }, text);
+  return el('div', { class: 'controls' }, step(-1, 'Previous'), select, step(1, 'Next'), data.both ? currency : '');
+}
+
+function notices(week) {
+  const list = [];
+  for (const a of week.incomplete) list.push(a.through ? `${a.name}: statements cover ${a.from ? `${day(a.from)} to` : 'through'} ${day(a.through)}, not this whole week.` : `${a.name}: no transactions yet.`);
+  if (week.unconverted) list.push(`${week.unconverted} transactions have no exchange rate, so a combined total is missing them.`);
+  for (const f of data.files) {
+    if (f.error) list.push(`${f.file}: ${f.error}.`);
+    else if (f.balance === 'off') list.push(`${f.file}: the transactions do not add up to the statement's balance (off by ${money(f.balanceOffBy, data.accounts.find((a) => a.name === f.account).currency)}).`);
+  }
+  if (!list.length) return null;
+  return el('section', { class: 'notice' }, el('span', { class: 'icon', 'aria-hidden': 'true' }, '!'),
+    el('div', {}, el('strong', {}, 'These numbers may be incomplete'), el('ul', {}, list.map((t) => el('li', {}, t)))));
+}
+
+function chart() {
+  const c = state.currency;
+  const last = Math.min(data.weeks.length, Math.max(state.week + 1, 12));
+  const first = Math.max(0, last - 12);
+  const weeks = data.weeks.slice(first, last);
+  const W = 1000, H = 270, left = 64, top = 12, bottom = 34;
+  const peak = Math.max(1, ...weeks.flatMap((w) => [w.total[c].earned, w.total[c].spent]));
+  const rough = peak / 4, p = 10 ** Math.floor(Math.log10(rough));
+  const stepSize = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= rough);
+  const max = Math.ceil(peak / stepSize) * stepSize;
+  const y = (v) => top + (H - top - bottom) * (1 - Math.max(0, v) / max);
+  const band = (W - left) / weeks.length;
+  const bw = Math.min(24, band * 0.32);
+  const tickText = (v) => (max >= 10000 ? `${+(v / 1000).toFixed(1)}K` : v.toLocaleString('en-US'));
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': `Earned and spent per week in ${c}` });
+  for (let v = 0; v <= max + 1e-6; v += stepSize) {
+    svg.append(el('line', { x1: left, x2: W, y1: y(v), y2: y(v), stroke: v === 0 ? 'var(--axis)' : 'var(--grid)' }), el('text', { x: left - 10, y: y(v) + 4, 'text-anchor': 'end' }, tickText(v)));
+  }
+  const tip = el('div', { class: 'tip', hidden: '' });
+  const box = el('div', { class: 'chart' });
+  const column = (x, value, color) => {
+    const h = y(0) - y(value);
+    if (h <= 0) return null;
+    const r = Math.min(4, h);
+    return el('path', { fill: `var(--${color})`, d: `M${x},${y(0)}v${-(h - r)}q0,${-r} ${r},${-r}h${bw - 2 * r}q${r},0 ${r},${r}v${h - r}z` });
+  };
+  weeks.forEach((w, i) => {
+    const x = left + band * i, mid = x + band / 2, t = w.total[c], selected = first + i === state.week;
+    const show = () => {
+      tip.replaceChildren(el('strong', {}, range(w)), el('div', {}, key('earned'), `Earned ${money(t.earned)}`), el('div', {}, key('spent'), `Spent ${money(t.spent)}`), el('div', {}, `Net ${money(t.net)}`));
+      tip.hidden = false;
+      const scale = box.clientWidth / W;
+      tip.style.left = `${Math.max(0, Math.min(box.clientWidth - tip.offsetWidth, mid * scale - tip.offsetWidth / 2))}px`;
+      tip.style.top = '0px';
+    };
+    const pick = () => { state.week = first + i; render(); };
+    const label = el('text', { x: mid, y: H - 12, 'text-anchor': 'middle', style: selected ? 'fill:var(--ink);font-weight:600' : undefined }, day(w.start));
+    svg.append(el('g', { tabindex: 0, role: 'button', style: 'cursor:pointer', 'aria-label': `${range(w)}. Earned ${money(t.earned)}, spent ${money(t.spent)}, net ${money(t.net)}`,
+      onpointerenter: show, onfocus: show, onpointerleave: () => { tip.hidden = true; }, onblur: () => { tip.hidden = true; },
+      onclick: pick, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
+      el('rect', { x, y: 0, width: band, height: H, rx: 6, fill: selected ? 'var(--grid)' : 'transparent', opacity: 0.45 }),
+      column(mid - bw - 1, t.earned, 'earned'), column(mid + 1, t.spent, 'spent'), label));
+  });
+  box.append(svg, tip);
+  return el('section', {}, el('h2', {}, `By week, in ${c === 'USD' ? 'US dollars' : 'Mexican pesos'}`),
+    el('div', { class: 'legend' }, el('span', {}, key('earned'), 'Earned'), el('span', {}, key('spent'), 'Spent')), box);
+}
+
+function categories(week, kind, title) {
+  const list = week.categories.filter((k) => k.kind === kind).sort((a, b) => b.amount[state.currency] - a.amount[state.currency]);
+  return el('section', {}, el('h2', {}, title),
+    list.length ? table([['Category'], ['Amount', 'n']], list.map((k) => [k.name, money(k.amount[state.currency])])) : el('p', { class: 'muted' }, 'Nothing this week.'));
+}
+
+function render() {
+  const week = data.weeks[state.week], total = week.total[state.currency];
+  const list = data.transactions.filter((t) => t.date >= week.start && t.date <= week.end);
+  const review = list.filter((t) => t.review);
+  const own = (t) => money(t.amount, t.currency);
+  const app = document.getElementById('app');
+  app.replaceChildren(...[
+    el('div', { class: 'bar' }, el('h1', {}, 'Weekly earnings and expenses'), controls()),
+    data.note ? el('section', {}, el('strong', {}, data.note)) : null,
+    notices(week),
+    el('section', { class: 'figures' },
+      el('div', {}, el('div', { class: 'label' }, `Net, ${range(week)}`), el('div', { class: 'hero' }, money(total.net))),
+      el('div', {}, el('div', { class: 'label' }, key('earned'), 'Earned'), el('div', { class: 'figure' }, money(total.earned))),
+      el('div', {}, el('div', { class: 'label' }, key('spent'), 'Spent'), el('div', { class: 'figure' }, money(total.spent)))),
+    chart(),
+    el('div', { class: 'two' }, categories(week, 'expense', 'Where it went'), categories(week, 'earning', 'Where it came from')),
+    el('section', {}, el('h2', {}, 'By account, in its own currency'),
+      table([['Account'], ['Earned', 'n'], ['Spent', 'n'], ['Net', 'n'], ['Latest transaction', 'n']], week.accounts.map((a) => {
+        const through = data.accounts.find((x) => x.name === a.name).through;
+        return [a.name, money(a.money.earned, a.currency), money(a.money.spent, a.currency), money(a.money.net, a.currency), through ? day(through) : 'None'];
+      }))),
+    data.cards.length ? el('section', {}, el('h2', {}, 'What each card asks for, from its newest statement'),
+      table([['Card'], ['Due', 'd'], ['Pay in full', 'n'], ['Minimum', 'n'], ['Total owed', 'n'], ['Yearly rate', 'n']], data.cards.map((k) => [k.account, k.due ? day(k.due) : 'See statement', money(k.full, k.currency), money(k.minimum, k.currency), money(k.owed, k.currency), k.annualRate ? `${k.annualRate}%` : ''])),
+      el('p', { class: 'muted' }, 'Payments made after the statement closed are not shown here.')) : null,
+    review.length ? el('section', {}, el('h2', {}, 'Worth a look'), table([['Date', 'd'], ['Description'], ['Amount', 'n'], ['Why']], review.map((t) => [day(t.date), t.description, own(t), t.review]))) : null,
+    el('section', {}, el('h2', {}, `All transactions this week (${list.length})`),
+      table([['Date', 'd'], ['Description'], ['Account'], ['Category'], ['Amount', 'n']], list.map((t) => [day(t.date), t.description, t.account, t.category, own(t)]))),
+    el('p', { class: 'muted' }, `Updated ${day(data.generatedOn, { month: 'long', day: 'numeric', year: 'numeric' })}. Transfers between your own accounts are not counted. `,
+      !data.both ? '' : data.latestRate ? `Pesos are converted with each day's published rate (latest: ${data.latestRate.rate.toFixed(2)} pesos per dollar, ${day(data.latestRate.date)}).` : 'No exchange rates have been downloaded yet.'),
+  ].filter(Boolean));
+}
+render();
+</script>
+</body>
+</html>

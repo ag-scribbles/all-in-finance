@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All-in finance</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23123f33'/%3E%3Cpath d='M8 21l5-6 4 3 7-9' fill='none' stroke='%237ee2b0' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--bg:#f3f5f1;--card:#fff;--ink:#16211c;--soft:#5d6b64;--line:#e1e6e0;--fill:#eef1ec;--accent:#0b7a53;--on-accent:#fff;--hero:#123f33;--hero-ink:#f2fbf6;--hero-soft:#a9cdbd;--hero-track:#2a5a4b;--mint:#7ee2b0;--warn:#ffc65c;--bad:#c5372c;--bad-bg:#fdeae7;--in:#2a78d6;--out:#eb6834;--best:#00a383;--grid:#e6eae5}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1512;--card:#18201c;--ink:#edf3ef;--soft:#9dada4;--line:#2a352f;--fill:#222c27;--accent:#4fd19a;--on-accent:#06281b;--hero:#143c31;--bad:#ff8c7f;--bad-bg:#3a1f1b;--in:#3987e5;--out:#d95926;--best:#00a888;--grid:#29332e}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+main,header{max-width:1120px;margin:auto;padding:0 24px}
+header{display:flex;align-items:center;gap:20px;padding-top:24px;padding-bottom:20px;flex-wrap:wrap}
+h1{font-size:26px;margin:0;letter-spacing:-.02em;line-height:1.2}h2{font-size:18px;margin:0 0 14px;letter-spacing:-.01em}h3{font-size:16px;margin:0}
+.soft{color:var(--soft)}.small{font-size:14px}.num{font-variant-numeric:tabular-nums}
+nav{display:flex;background:var(--fill);border-radius:999px;padding:4px;margin-left:auto}
+nav[hidden]+#improve{margin-left:auto}.wishes{display:grid;gap:12px}.wishes:empty{display:none}.wish{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px;overflow-wrap:anywhere;white-space:pre-line}dialog textarea{width:100%;resize:vertical;font:inherit;color:inherit;background:var(--fill);border:1px solid var(--line);border-radius:14px;padding:12px}details textarea{margin-top:8px;font-size:13px}
+nav button{border:0;background:none;color:var(--soft);font:inherit;font-weight:600;padding:8px 18px;border-radius:999px;cursor:pointer}
+nav button[aria-current=page]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
+.grid{display:grid;grid-template-columns:repeat(12,1fr);gap:18px;padding-bottom:56px}.grid>*{grid-column:span 12;min-width:0}
+.card{background:var(--card);border-radius:22px;padding:24px}
+@media(min-width:900px){.w4{grid-column:span 4!important}.w5{grid-column:span 5!important}.w6{grid-column:span 6!important}.w7{grid-column:span 7!important}.w8{grid-column:span 8!important}}
+.hero{background:var(--hero);color:var(--hero-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.hero .soft{color:var(--hero-soft)}
+.ring{position:relative;width:236px;height:236px;margin:6px 0 12px}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}.ring circle{fill:none;stroke-width:16;stroke-linecap:round}
+.ring .arc{transition:stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1),stroke .3s}
+.ring div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:46px;letter-spacing:-.03em;line-height:1.1}
+button.main,button.plain,button.link{font:inherit;font-weight:650;border-radius:14px;cursor:pointer}
+button.main{background:var(--accent);color:var(--on-accent);border:0;padding:13px 22px}button.main:hover{filter:brightness(1.07)}button.main:disabled{opacity:.45;cursor:default}
+button.plain{background:var(--fill);color:var(--ink);border:0;padding:9px 16px}button.plain:hover{background:var(--line)}button.plain:disabled{opacity:.45;cursor:default}
+button.link{background:none;border:0;padding:4px 0;color:var(--accent)}button.link:hover{text-decoration:underline}
+:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+input,select{font:inherit;color:var(--ink);background:var(--fill);border:1.5px solid transparent;border-radius:12px;padding:10px 12px;width:100%;min-width:0}input:focus,select:focus{border-color:var(--accent);outline:0}
+label{display:block;font-size:14px;color:var(--soft)}label input,label select{margin-top:5px;font-size:16px}
+.seg{display:inline-flex;background:var(--fill);border-radius:12px;padding:3px}.seg button{border:0;background:none;font:inherit;font-weight:600;color:var(--soft);padding:7px 16px;border-radius:9px;cursor:pointer}.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 2px #0002}
+.amount{display:flex;align-items:center;gap:12px;margin:16px 0 4px}.amount input{font-size:44px;font-weight:700;letter-spacing:-.03em;background:none;border:0;border-bottom:2px solid var(--line);border-radius:0;padding:2px 0}.amount input:focus{border-color:var(--accent)}.amount span{font-size:36px;color:var(--soft);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.chips button{border:1.5px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:15px;padding:7px 13px;border-radius:999px;cursor:pointer}.chips button:hover{border-color:var(--soft)}.chips button[aria-pressed=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+.row{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}.row .grow{flex:1;min-width:0}.row .right{text-align:right;white-space:nowrap}
+.date{width:50px;text-align:center;background:var(--fill);border-radius:12px;padding:5px 0;line-height:1.15;flex:none}.date b{display:block;font-size:18px}.date span{font-size:12px;color:var(--soft)}
+.tick{width:30px;height:30px;border-radius:50%;border:2px solid var(--soft);background:none;color:transparent;cursor:pointer;flex:none;font-size:16px;line-height:1;padding:0}.tick:hover{border-color:var(--accent);color:var(--accent)}.tick[aria-checked=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.done .grow,.done .right{opacity:.5}
+.big{font-size:32px;font-weight:700;letter-spacing:-.02em;line-height:1.2}.plus{color:var(--accent)}.minus{color:var(--bad)}
+.note{background:var(--bad-bg);color:var(--ink);border-radius:14px;padding:12px 16px}
+.bar{height:12px;border-radius:99px;background:var(--fill);overflow:hidden}.bar i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .6s}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}.delta{display:inline-block;font-size:14px;font-weight:650;margin-top:4px}
+input[type=range]{-webkit-appearance:none;appearance:none;height:8px;padding:0;border:0;border-radius:99px;margin:14px 0 6px;background:var(--fill)}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--accent);border:4px solid var(--card);box-shadow:0 1px 5px #0004;cursor:grab}input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);border:4px solid var(--card);cursor:grab}
+.switch{display:flex;align-items:center;gap:12px;padding:11px 0;border-top:1px solid var(--line);color:var(--ink);font-size:16px;cursor:pointer}.switch input{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:99px;background:var(--line);padding:0;border:0;margin:0;position:relative;flex:none;cursor:pointer;transition:.2s}.switch input::after{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0004;transition:.2s}.switch input:checked{background:var(--accent)}.switch input:checked::after{left:21px}.switch input:focus-visible{outline:3px solid var(--mint)}
+.chart{position:relative}.chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{fill:var(--soft);font-size:12px}.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--card);padding:7px 11px;border-radius:10px;font-size:13px;white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .1s;z-index:2}
+.key{display:flex;gap:18px;font-size:14px;color:var(--soft)}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
+.months{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px;margin-top:14px}
+dialog{border:0;border-radius:24px;padding:26px;width:min(480px,calc(100vw - 32px));background:var(--card);color:var(--ink);box-shadow:0 20px 70px #0006}dialog::backdrop{background:#0b1f1880}dialog form{display:grid;gap:16px}.actions{flex-wrap:wrap;display:flex;gap:10px;justify-content:flex-end;align-items:center}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,120px);background:var(--ink);color:var(--card);border-radius:16px;padding:13px 20px;display:flex;gap:16px;align-items:center;transition:transform .3s;z-index:9;max-width:calc(100vw - 32px);visibility:hidden}#toast.show{transform:translate(-50%,0);visibility:visible}#toast button{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
+#excel{max-width:1120px;margin:0 auto 18px;padding:0 24px}
+details summary{cursor:pointer;color:var(--accent);font-weight:650;margin-top:14px}
+.why{display:inline-flex;align-items:center;gap:8px;border:0;background:none;color:inherit;font:inherit;padding:0;cursor:pointer;text-align:left}.why .q{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1.5px solid currentColor;font-size:12px;font-weight:700;letter-spacing:0;opacity:.5;flex:none}.why:hover .q{opacity:1}
+.lines{max-height:min(56vh,520px);overflow-y:auto;margin:0 -8px;padding:0 8px}.line{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid var(--line)}.line:first-child{border-top:0}.line b,.line .right{white-space:nowrap}.line.total{font-weight:700;border-top:2px solid var(--ink)}
+.short{align-self:start}fieldset{border:0;margin:0;padding:0;min-width:0}.item{background:var(--fill);border-radius:18px;padding:16px;margin-top:12px}.item input,.item select{background:var(--card)}.missing{border-color:var(--warn)!important}.item .fields+.fields{margin-top:12px}
+.drop{padding:26px 20px;border:2px dashed var(--line);border-radius:18px;text-align:center}.drop.over{border-color:var(--accent);background:var(--fill)}
+.steps{display:flex;gap:8px 22px;flex-wrap:wrap;color:var(--soft);font-weight:600;font-size:15px}.steps b{color:var(--ink)}.steps i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--line);margin-right:8px;font-size:13px}.steps b i{background:var(--accent);color:var(--on-accent)}
+.plans{grid-column:1/-1;columns:2;column-gap:18px}.plans>section{break-inside:avoid;margin-bottom:18px}@media(max-width:820px){.plans{columns:1}}
+@media(max-width:560px){.bill{flex-wrap:wrap;row-gap:4px}.bill .grow{flex:1 0 60%}.bill .right{flex:1;margin-left:58px;text-align:left}}
+.cases{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:14px;color:var(--soft);align-items:center}.cases i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle}.cases i.dash{background:none!important;height:0;border-radius:0;border-top:2px dashed var(--soft)}
+.chart .end{font-weight:650;fill:var(--ink)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}td,th{text-align:right;padding:7px 8px;border-top:1px solid var(--line);white-space:nowrap}th{color:var(--soft);font-weight:600;border:0}td:first-child,th:first-child{text-align:left;padding-left:0}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.three>div{background:var(--fill);border-radius:16px;padding:14px;border-top:4px solid var(--c)}.three b{display:block;font-size:19px;letter-spacing:-.01em;margin:2px 0}@media(max-width:560px){.three{grid-template-columns:1fr}}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 18px;flex-wrap:wrap;margin-bottom:14px}.head h2{margin:0 0 4px}.segs{display:flex;gap:8px;flex-wrap:wrap}.segs .seg{flex-wrap:wrap}@media(max-width:560px){.seg button{padding:7px 11px}}
+.debts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
+@media(max-width:700px){header{gap:12px}nav{margin:0;width:100%;overflow-x:auto}nav button{flex:1 0 auto;padding:8px 12px}main,header{padding-left:16px;padding-right:16px}.card{padding:18px}.hide-small{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header><div><h1 id="hello">All-in finance</h1><div class="soft small" id="date"></div></div><nav aria-label="Pages"></nav><button id="improve" type="button" class="link">Improve this app</button></header>
+<div id="excel" hidden><div class="note"><b>The workbook is open in Excel.</b> Save and close it there, so this app can save what you add.</div></div>
+<main id="main" aria-live="off"><p class="soft">Opening…</p></main>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status"></div>
+<script>
+'use strict';
+const $ = (s) => document.querySelector(s);
+const pages = { today: 'Today', plan: 'Plan', debts: 'Debts', installments: 'Installments', goals: 'Goals', history: 'History' };
+const icons = { Groceries: '🛒', 'Eating out': '🌮', 'Gas and car': '⛽️', Shopping: '🛍️', 'Food delivery': '🛵', Subscriptions: '📺', Health: '💊', Gifts: '🎁', 'Transport and travel': '✈️', 'Bills and utilities': '💡', Other: '✨', Salary: '💵', Bonus: '🎉', 'Stock plan sale': '📈', Rent: '🏠', Insurance: '🛡️', 'Convenience stores': '🥤', 'Bank fees and interest': '🏦' };
+let S, page = pages[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
+let draft = { type: 'Spending', currency: null, category: 'Groceries' };
+
+// ---------- helpers
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') e.className = v; else if (k === 'style') e.style.cssText = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k in e && !k.startsWith('aria') && k !== 'list') e[k] = v; else if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter((x) => x !== null && x !== undefined && x !== false));
+  return e;
+}
+function svg(tag, props = {}, ...kids) { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(props)) e.setAttribute(k, v); e.append(...kids); return e; }
+const whole = (x) => Math.round(x) + 0;
+// Inside, every amount is in the base currency: dollars, or pesos for someone who only has pesos.
+// `trying` is the exchange rate being tried in Plan.
+let trying = null;
+const fxNow = () => trying ?? S.fx;
+/** From the base currency to the one the person thinks in. */
+const toMain = (fx = fxNow()) => (S.both && S.main === 'MXN' ? fx : 1);
+const signed = (x, cents) => (x < 0 && (cents || whole(x)) ? '−' : '');
+const dollar = (x, cents) => `${signed(x, cents)}$${Math.abs(cents ? x : whole(x)).toLocaleString('en-US', cents ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : {})}`;
+const pesos = (x) => `${signed(x)}${Math.abs(whole(x)).toLocaleString('en-US')} MXN`;
+/** An amount that is in the main currency already. With one currency there is only the $ sign, as people there write it. */
+const shown = (x, cents) => (S.both && S.main === 'MXN' ? pesos(x) : dollar(x, cents));
+const usd = (x, cents) => shown(x * toMain(), cents);
+const own = (x, c, cents) => (S.both && c === 'MXN' ? pesos(x) : dollar(x, cents));
+/** The same amount in the other currency, for people who have both. */
+const second = (x) => (!S.both ? '' : S.main === 'MXN' ? dollar(x) : pesos(x * fxNow()));
+const other = (x, c) => (!S.both ? '' : c === 'MXN' ? dollar(x / fxNow()) : pesos(x * fxNow()));
+const inWord = (c) => (S.both ? `, in ${c === 'MXN' ? 'pesos' : 'dollars'}` : '');
+const currencyPick = (value, pick) => (S.both ? segment([['USD', 'Dollars'], ['MXN', 'Pesos']], value, pick, 'Currency') : null);
+const when = (iso, o = { month: 'short', day: 'numeric' }) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', o);
+const monthYear = (iso) => when(iso, { month: 'long', year: 'numeric' });
+const plus = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
+const readNumber = (text) => { const t = String(text).replace(/[$,\s]/g, ''); return t === '' ? NaN : Number(t); };
+const card = (size, ...kids) => el('section', { class: `card ${size}` }, ...kids);
+
+async function ask(path, data, headers = {}) {
+  let r;
+  try { r = await fetch(`/api/${path}`, { method: 'POST', headers: { 'x-all-in-finance': '1', ...headers }, body: data instanceof Blob ? data : JSON.stringify(data ?? null) }); }
+  catch { throw new Error('The app is not running. Open "All-in finance" again.'); }
+  const answer = await r.json();
+  if (!r.ok) throw new Error(answer.problem);
+  return answer;
+}
+let toastTimer;
+function toast(text, undo) {
+  $('#toast').replaceChildren(el('span', {}, text), undo ? el('button', { onclick: () => act(async () => { S = await ask('undo'); draw(); toast('Undone'); }) }, 'Undo') : '');
+  $('#toast').classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('show'), undo ? 8000 : 5000);
+}
+let busy = 0, turn = Promise.resolve();
+/** One save at a time, in order. */
+function inTurn(work) {
+  busy++; document.body.style.cursor = 'progress';
+  const mine = turn.then(work).finally(() => { if (!--busy) document.body.style.cursor = ''; });
+  turn = mine.catch(() => {});
+  return mine;
+}
+const act = (work) => inTurn(work).then(() => true, (e) => { toast(e.message); return false; });
+const change = (action, text) => act(async () => { S = await ask('change', action); draw(); toast(text, true); });
+
+function segment(options, value, pick, label) {
+  const box = el('div', { class: 'seg', role: 'group', 'aria-label': label });
+  for (const [key, text] of options) box.append(el('button', { type: 'button', 'aria-pressed': String(key === value), onclick: () => { for (const b of box.children) b.setAttribute('aria-pressed', String(b.textContent === text)); pick(key); } }, text));
+  return box;
+}
+function field(text, props, kids) { const input = el(kids ? 'select' : 'input', props, ...(kids ?? [])); return [el('label', {}, text, input), input]; }
+function popup(title, content, button, save, cancel = 'Cancel', extra = null) {
+  const d = $('#dialog'), problem = el('div', { class: 'note', hidden: true, role: 'alert' });
+  const form = el('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    const button = form.querySelector('.main');
+    if (button.disabled) return; // A double click saves once.
+    button.disabled = true;
+    try { await inTurn(save); d.close(); } catch (x) { problem.textContent = x.message; problem.hidden = false; } finally { button.disabled = false; }
+  } }, el('h2', { style: 'margin:0' }, title), ...content, problem, el('div', { class: 'actions' }, ...[cancel && el('button', { type: 'button', class: 'plain', onclick: () => d.close() }, cancel), extra, el('button', { class: 'main' }, button)].filter(Boolean)));
+  d.replaceChildren(form); d.showModal();
+}
+// ---------- why this number
+/** A window that only shows something. */
+function sheet(title, ...content) {
+  const d = $('#dialog');
+  d.replaceChildren(el('form', { onsubmit: (e) => { e.preventDefault(); d.close(); } }, el('h2', { style: 'margin:0' }, title), ...content.filter(Boolean), el('div', { class: 'actions' }, el('button', { class: 'main' }, 'Close'))));
+  d.showModal();
+}
+/** One line of a sum: [what, dollars, note, is it a total]. */
+const line = ([what, value, note, total]) => el('div', { class: `line ${total ? 'total' : ''}` }, el('div', {}, what, note ? el('div', { class: 'soft small', style: 'font-weight:400' }, note) : null), el('div', { class: `right num ${typeof value === 'number' && value < 0 && total ? 'minus' : ''}` }, typeof value === 'number' ? usd(value, true) : value));
+const lines = (list) => el('div', { class: 'lines' }, list.filter(Boolean).map(line));
+/** Makes a total explain itself. `reason` gives the content of the window. */
+function whyNumber(number, label, reason) {
+  return reason ? el('button', { type: 'button', class: 'why', 'aria-label': `${label}: ${number.textContent}. Why this number?`, title: 'Why this number?', onclick: () => sheet(label, ...reason()) }, number, el('span', { class: 'q', 'aria-hidden': 'true' }, '?')) : number;
+}
+const said = (text) => el('div', { class: 'soft small' }, text);
+const times = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** Adds up the same payment made several times. */
+function grouped(items) {
+  const by = new Map();
+  for (const x of items) { const g = by.get(x.what) ?? { ...x, usd: 0, dates: [] }; g.usd += x.usd; g.dates.push(x.date); by.set(x.what, g); }
+  return [...by.values()].map((g) => ({ ...g, note: g.dates.length > 3 ? `${g.dates.length} times, ${when(g.dates[0])} to ${when(g.dates.at(-1))}` : g.dates.map((d) => when(d)).join(', ') }));
+}
+/** From the last bank balance to one day of the forecast. */
+function cashLines(R, date) {
+  const from = R.cash[0].date, days = Math.round((Date.parse(date) - Date.parse(from)) / 864e5) + 1, until = R.flow.filter((x) => x.date <= date), end = R.cash.find((c) => c.date === date).cash;
+  return [['In the bank', R.start, `Your balance on ${when(S.balance.date)}`], ...grouped(until.filter((x) => x.in)).map((g) => [g.what, g.usd, g.note]), ...grouped(until.filter((x) => !x.in)).map((g) => [g.what, -g.usd, g.note]), ['Normal living costs', -R.livingDay * days, `${usd(R.livingDay, true)} a day for ${times(days, 'day')}, from ${when(from)}`], [`At the end of ${when(date, { month: 'long', day: 'numeric' })}`, end, '', true]];
+}
+const whyCash = (R, date) => () => [lines(cashLines(R, date)), said('This is a forecast. It assumes you spend your normal living costs every day from the bank. If you spend less, or pay with a card, more stays in the bank until the card’s bill is due.')];
+const whySaved = (R) => () => { const p = R.yearParts.filter((x) => Math.abs(x.usd) >= .005), row = (sign) => (x) => [x.what, sign * x.usd, x.kind === 'Living' ? '12 months' : times(x.times, 'time')]; return [lines([...p.filter((x) => x.kind === 'Income').map(row(1)), ...p.filter((x) => x.kind !== 'Income').map(row(-1)), [`Left in ${S.year}`, R.saved, '', true]]), said('Paying old card debt is included, because that money leaves your bank. What goes from your paycheck to retirement before you get it is not here.')]; };
+const whyWorth = () => [lines([...S.assets.map((a) => [a.name, a.usd]), ...S.debts.filter((d) => d.usd >= .5).map((d) => [`You owe: ${d.name}`, -d.usd]), ['Net worth today', S.results.worth, '', true]])];
+const whyWorthEnd = (R) => () => [lines([...R.worthParts.filter((x) => Math.abs(x.usd) >= .005).map((x) => [x.what, x.usd]), [`On December 31, ${S.year}`, R.worthEnd, '', true]]), said('Your plan, with the growth you typed for each thing in the Net worth sheet.')];
+const whyOwed = (label, list) => () => [lines([...list.filter((d) => d.usd >= .005).map((d) => [d.name, d.usd, S.both && d.currency !== S.main ? own(d.owed, d.currency) : '']), [label, list.reduce((n, d) => n + d.usd, 0), '', true]])];
+const whyRetire = (r) => { const years = Math.max(0, r.at - r.age); return [lines([['You need', r.need, `${usd(r.monthly)} a month × 12 × ${r.times} years of costs`], ['You have now', r.have], ['Going in', r.goingIn * 12 * years, `${usd(r.goingIn, true)} a month for ${times(years, 'year')}`], ['Growth on that', r.reach - r.have - r.goingIn * 12 * years, `${(r.growth * 100).toFixed(1).replace(/\.0$/, '')}% a year above inflation`], ['You would reach', r.reach, '', true], [r.reach >= r.need ? 'More than you need' : 'Still missing', Math.abs(r.need - r.reach), r.add >= 1 ? `${usd(r.add)} more a month would cover it, with its growth` : '', true]])]; };
+const whyFree = (R) => () => [lines([...S.debts.filter((d) => d.kind === 'Card').map((d) => [d.name, d.owed < .5 ? 'Paid off' : /^\d{4}-/.test(d.free) ? monthYear(d.free) : d.free]), ['The last one decides', R.cardFree ? monthYear(R.cardFree) : `After ${S.year}`, '', true]])];
+function whyWeek() {
+  const { base, carry, from, to, spent, limit } = S.week, counted = S.entries.filter((e) => e.date >= from && e.date <= to && Math.abs(e.limit) >= .005);
+  return [lines([['Your week', base, `${own(S.living, S.livingCurrency)} a month × 12 ÷ 365 × 7 days`], Math.abs(carry) >= .005 && [carry > 0 ? 'Left from earlier weeks' : 'Went over in earlier weeks', carry], ...counted.map((e) => [e.what, -e.limit, [when(e.date), e.category, e.account && shortName(e.account)].filter(Boolean).join(' · ')]), [limit - spent < 0 ? 'Over your limit' : 'Left this week', limit - spent, '', true]]), said('Everything you buy counts here, from the bank or on a card. Rent, loans and card payments do not.')];
+}
+/** What a card's balance is made of. */
+function whyCard(c, d) {
+  const plans = c.plans.filter((p) => p.owed >= .5), later = plans.reduce((n, p) => n + p.owed, 0), show = (x) => own(x, c.currency, true);
+  return () => [lines([['On the card now', show(Math.max(0, c.owed - later)), 'Billed or bought, without what is below'], ...plans.map((p) => [p.name, show(p.owed), `${times(p.of - p.billed, 'part')} not billed yet`]), ['You owe', show(c.owed), Math.abs(c.owed - d.owed) >= 1 ? `Balance from ${when(c.balance)}, with what you added since` : `Balance from ${when(c.balance)}`, true]]), plans.length ? said('Your bank’s app may show only the first line as your balance. Installments that are not billed yet are owed too.') : null];
+}
+
+// ---------- typed and on a statement
+/** Asks about one pair, then about the next one. Closing it leaves them for later. */
+function twinDialog(pair, list = S.twins) {
+  const typed = S.entries.find((e) => e.row === pair.typed), line = S.entries.find((e) => e.row === pair.line), at = list.indexOf(pair);
+  const answer = (kind, text) => async () => {
+    S = await ask('change', { do: kind, typed: pair.typed, line: pair.line }); draw(); toast(text, true);
+    if (list.length > 1 && S.twins.length) setTimeout(() => twinDialog(S.twins[0]));
+  };
+  const show = (label, e) => el('div', { style: 'background:var(--fill);border-radius:16px;padding:14px 16px' }, el('div', { class: 'soft small' }, label), el('div', { style: 'font-weight:650;overflow-wrap:anywhere' }, e.what), el('div', { class: 'big num', style: 'font-size:24px' }, own(e.amount, e.currency, true)), el('div', { class: 'soft small' }, [when(e.date), e.category, e.account].filter(Boolean).join(' · ')));
+  const both = el('button', { type: 'button', class: 'plain', onclick: async () => { if (both.disabled) return; both.disabled = true; $('#dialog').close(); await act(answer('different', 'Both count')); } }, 'No, count both');
+  popup(list.length > 1 ? `Is this the same one? ${at + 1} of ${list.length}` : 'Is this the same one?', [el('div', { class: 'soft small' }, pair.why), show('You typed', typed), show('On the statement', line), el('div', { class: 'soft small' }, 'If it is the same, it counts once, with the amount from the bank and your category.')], 'Yes, count once', answer('same', 'It counts once now'), 'Later', both);
+}
+function askAboutNew() { const row = S.entries.at(-1)?.row, pair = S.twins.find((p) => p.typed === row); if (pair) twinDialog(pair, [pair]); }
+function twinsCard() {
+  const count = S.twins.length;
+  return count ? card('', el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', {}, el('h2', { style: 'margin-bottom:4px' }, count === 1 ? '1 entry may be counted twice' : `${count} entries may be counted twice`), el('div', { class: 'soft small' }, 'What you typed looks like something on a statement. Until you answer, both count.')), el('button', { class: 'main', onclick: () => twinDialog(S.twins[0]) }, 'Check now'))) : null;
+}
+// ---------- pesos
+function rateText() {
+  const r = S.rate;
+  if (r.typedToday) return 'the rate you typed today';
+  if (!r.auto) return 'fixed by you';
+  if (r.estimate === null) return 'the last rate saved';
+  return r.basis === 'none' ? 'market rate' : 'what your transfer service pays, estimated';
+}
+const dollarsFor = (amount) => amount / S.fx + S.rate.fee;
+function rateDialog() {
+  const r = S.rate, [label, input] = field('Pesos for one dollar', { ...amountInput(), placeholder: S.fx.toFixed(2) }), [feeLabel, fee] = field('Its fee, in dollars', amountInput(r.fee));
+  const why = r.basis === 'typed' ? `The last rate you typed, on ${when(r.basisDate)}, was ${(r.below * 100).toFixed(1)}% below the market.` : r.basis === 'transfers' ? `In your last ${r.count} ${r.count === 1 ? 'transfer' : 'transfers'} in the statements, you got about ${(r.below * 100).toFixed(1)}% less than the market.` : 'Type the rate you get once, and the app learns how far it is from the market.';
+  popup('Pesos per dollar', [
+    el('div', { class: 'fields' }, el('div', {}, el('div', { class: 'soft small' }, r.marketDate ? `Market, ${when(r.marketDate)}` : 'Market'), el('div', { class: 'big num' }, r.market ? r.market.toFixed(2) : 'Not known')), el('div', {}, el('div', { class: 'soft small' }, 'What you get, estimated'), el('div', { class: 'big num' }, r.estimate && r.basis !== 'none' ? r.estimate.toFixed(2) : 'Not known'))),
+    said(why + (r.problem ? ' The market rate could not be updated just now.' : '')), el('div', { class: 'fields' }, label, feeLabel), said('Open the bank or service you send money with, and copy the rate it shows for your transfer.'),
+    r.typedToday || !r.auto ? el('button', { type: 'button', class: 'link', style: 'justify-self:start', onclick: () => { $('#dialog').close(); act(async () => { S = await ask('rate', { value: null }); draw(); toast('Using the estimate of the day'); }); } }, 'Go back to the daily estimate') : null,
+  ], 'Use this rate', async () => { S = await ask('rate', { value: readNumber(input.value), fee: readNumber(fee.value) }); draw(); toast(`Using ${S.fx.toFixed(2)} pesos per dollar`); });
+}
+function sendCard() {
+  if (!S.both) return null;
+  const next = S.upcoming.filter((u) => u.currency === 'MXN' && u.kind !== 'Income' && !u.done && (u.date >= S.today || S.since.includes(u.row)) && u.date <= plus(S.today, 13)), total = Math.round(next.reduce((n, u) => n + u.amount, 0) * 100) / 100;
+  const amount = el('input', { ...amountInput(total || ''), class: 'num', style: 'font-size:22px;font-weight:700', oninput: () => show() }), out = el('div', { class: 'big num' }), sub = el('div', { class: 'soft small num' });
+  const show = () => { const v = readNumber(amount.value); out.textContent = v > 0 ? dollar(dollarsFor(v), true) : '$0.00'; sub.textContent = `At ${S.fx.toFixed(2)}${S.rate.fee ? `, with the ${dollar(S.rate.fee, true)} fee` : ''}`; };
+  show();
+  return card('', el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:26px;align-items:start' },
+    el('div', {}, el('h2', { style: 'margin-bottom:8px' }, 'Send to Mexico'), el('div', { class: 'num', style: 'font-weight:650' }, `1 dollar = ${S.fx.toFixed(2)} pesos`), said(rateText()), el('button', { class: 'plain', style: 'margin-top:12px', onclick: rateDialog }, 'Update rate')),
+    el('div', {}, el('label', {}, 'Pesos you need', amount), el('div', { class: 'soft small', style: 'margin-top:8px' }, next.length ? el('span', {}, `Due by ${when(plus(S.today, 13))}: ${[...new Set(next.map((u) => u.what))].join(', ')}. `, el('button', { type: 'button', class: 'link', style: 'padding:0', onclick: () => sheet('Pesos you need', lines([...next.map((u) => [u.what, own(u.amount, 'MXN', true), when(u.date)]), ['Together', own(total, 'MXN', true), `Payments until ${when(plus(S.today, 13))}`, true]])) }, 'Why this number?')) : 'No peso payments in the next two weeks.')),
+    el('div', {}, el('div', { class: 'soft small', style: 'margin-bottom:5px' }, 'Dollars to send'), out, sub)));
+}
+const saveAnd = (action, text) => async () => { S = await ask('change', action()); draw(); toast(text, true); };
+const amountInput = (value) => ({ inputMode: 'decimal', autocomplete: 'off', required: true, value: value ?? '', placeholder: '0' });
+
+// ---------- charts
+/** An amount for the side of a chart. */
+const short = (v) => { const a = Math.abs(v), s = v < 0 ? '−' : '', trim = (x) => x.toFixed(2).replace(/\.?0+$/, ''); return a >= 1e6 ? `${s}$${trim(a / 1e6)}M` : a >= 1e5 ? `${s}$${trim(Math.round(a / 100) / 10)}k` : dollar(v); };
+function lineChart(list, label) {
+  const points = list.map((p) => ({ ...p, cash: p.cash * toMain() }));
+  const W = 590, H = 230, L = 52, B = 26, T = 22, box = el('div', { class: 'chart' }), tip = el('div', { class: 'tip' });
+  const values = points.map((p) => p.cash), max = Math.max(...values, 100), min = Math.min(...values, 0);
+  const step = niceStep((max - min) / 5), low = Math.floor(min / step) * step, high = Math.ceil(max / step) * step;
+  const x = (i) => L + (i / Math.max(1, points.length - 1)) * (W - L - 8), y = (v) => T + (1 - (v - low) / (high - low)) * (H - T - B);
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': label });
+  for (let v = low; v <= high + 1; v += step) g.append(svg('line', { x1: L, x2: W - 8, y1: y(v), y2: y(v), stroke: Math.abs(v) < 1 ? 'var(--soft)' : 'var(--grid)' }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, short(v)));
+  let seen = '';
+  points.forEach((p, i) => { const m = p.date.slice(0, 7); if (m !== seen && (i === 0 ? Number(p.date.slice(8)) < 20 : true)) g.append(svg('text', { x: x(i), y: H - 6 }, when(p.date, { month: 'short' }))); seen = m; });
+  const path = points.map((p, i) => `${i ? `L${x(i)} ${y(points[i - 1].cash)}` : 'M'}${i ? 'L' : ''}${x(i)} ${y(p.cash)}`).join('');
+  const id = `c${Math.random().toString(36).slice(2)}`;
+  g.append(svg('clipPath', { id }, svg('rect', { x: L, y: y(0), width: W, height: H })), svg('path', { d: `${path}L${x(points.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`, fill: 'var(--in)', opacity: .1 }), svg('path', { d: `${path}L${x(points.length - 1)} ${y(0)}L${x(0)} ${y(0)}Z`, fill: 'var(--bad)', opacity: .5, 'clip-path': `url(#${id})` }), svg('path', { d: path, fill: 'none', stroke: 'var(--in)', 'stroke-width': 2.5, 'stroke-linejoin': 'round' }));
+  const lowest = values.indexOf(Math.min(...values)), lx = x(lowest), bad = values[lowest] < 0;
+  g.append(svg('circle', { cx: lx, cy: y(values[lowest]), r: 6, fill: bad ? 'var(--bad)' : 'var(--in)', stroke: 'var(--card)', 'stroke-width': 2.5 }));
+  const cross = svg('line', { y1: T, y2: H - B, stroke: 'var(--soft)', 'stroke-dasharray': '3 4', opacity: 0 }); g.append(cross);
+  box.append(g, tip);
+  box.onpointermove = (e) => {
+    const r = g.getBoundingClientRect(), i = Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - 8) * (points.length - 1)))), p = points[i];
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 1);
+    const todayItems = S.upcoming.filter((u) => u.date === p.date && !u.done).map((u) => u.what).join(', ');
+    tip.textContent = `${when(p.date)}: ${shown(p.cash)}${todayItems ? ` · ${todayItems}` : ''}`;
+    tip.style.left = `${Math.max(80, Math.min(r.width - 80, x(i) / W * r.width))}px`; tip.style.top = `${y(p.cash) / H * r.height - 10}px`; tip.style.opacity = 1;
+  };
+  box.onpointerleave = () => { tip.style.opacity = 0; cross.setAttribute('opacity', 0); };
+  box.style.cursor = 'pointer';
+  box.onclick = (e) => { const r = g.getBoundingClientRect(), i = Math.max(0, Math.min(points.length - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - 8) * (points.length - 1)))); sheet(`Your cash on ${when(points[i].date, { month: 'long', day: 'numeric' })}`, ...whyCash(S.results, points[i].date)()); };
+  return box;
+}
+function niceStep(x) { const p = 10 ** Math.floor(Math.log10(Math.max(x, 1))); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= x); }
+function monthBars(list) {
+  const m1 = toMain(), months = list.map((m) => ({ ...m, income: m.income * m1, out: m.out * m1, left: m.left * m1 }));
+  const W = 590, H = 220, L = 52, B = 26, T = 24, box = el('div', { class: 'chart' }), tip = el('div', { class: 'tip' });
+  const max = Math.max(...months.flatMap((m) => [m.income, m.out]), 1), step = niceStep(max / 4), high = Math.ceil(max / step) * step, y = (v) => T + (1 - v / high) * (H - T - B), slot = (W - L) / 12;
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Planned money in and out each month' });
+  for (let v = 0; v <= high + 1; v += step) g.append(svg('line', { x1: L, x2: W, y1: y(v), y2: y(v), stroke: 'var(--grid)' }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, short(v)));
+  months.forEach((m, i) => {
+    const x0 = L + i * slot, w = slot * .32;
+    for (const [k, v, color] of [[0, m.income, 'var(--in)'], [1, m.out, 'var(--out)']]) if (v > 0) g.append(svg('path', { d: bar(x0 + slot * .16 + k * (w + 2), y(v), w, y(0) - y(v)), fill: color }));
+    g.append(svg('text', { x: x0 + slot / 2, y: H - 6, 'text-anchor': 'middle' }, when(m.month, { month: 'short' })));
+    const hit = svg('rect', { x: x0, y: T, width: slot, height: H - T, fill: 'transparent' });
+    hit.addEventListener('pointerenter', () => { const r = g.getBoundingClientRect(); tip.textContent = `${when(m.month, { month: 'long' })}: ${shown(m.income)} in, ${shown(m.out)} out, ${shown(m.left)} left`; tip.style.left = `${Math.max(130, Math.min(r.width - 130, (x0 + slot / 2) / W * r.width))}px`; tip.style.top = `${y(Math.max(m.income, m.out)) / H * r.height - 6}px`; tip.style.opacity = 1; });
+    g.append(hit);
+  });
+  box.append(g, tip); box.onpointerleave = () => { tip.style.opacity = 0; };
+  return box;
+}
+const bar = (x, y, w, h) => { const r = Math.min(4, h, w / 2); return `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`; };
+
+// ---------- projections
+const CASES = { best: ['Best', 'var(--best)'], normal: ['Normal', 'var(--in)'], worst: ['Worst', 'var(--out)'] };
+const chosen = { span: 12, plan: 'have', debts: 'cards', goals: 'cash' }, openTables = new Set();
+const eachCase = (f) => Object.entries(CASES).map(([k, [name, color]]) => f(k, name, color));
+/** Three lines, one for each case. `lines` has the points of each case, with the same dates. */
+function caseChart(lines, { target, targetName, before, format = shown, axis = short, label, unit = (p) => monthYear(p.date), tick = (p) => when(p.date, { month: 'short' }) }) {
+  const small = innerWidth < 700, W = small ? 350 : 1040, H = small ? 250 : 300, L = small ? 46 : 64, R = small ? 62 : 118, B = 26, T = 16, n = lines.normal.length, box = el('div', { class: 'chart' }), tip = el('div', { class: 'tip' });
+  const values = [...Object.values(lines).flat(), ...(before ?? [])].map((p) => p.v), max = Math.max(...values, target ?? 0, 100), min = Math.min(...values, 0), step = niceStep((max - min) / 4), low = Math.floor(min / step) * step, high = Math.ceil(max / step) * step;
+  const x = (i) => L + (i / Math.max(1, n - 1)) * (W - L - R), y = (v) => T + (1 - (v - low) / (high - low)) * (H - T - B), path = (list) => list.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join('');
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${label}. At the end: ${eachCase((k, name) => `${name} ${format(lines[k].at(-1).v)}`).join(', ')}.` });
+  for (let v = low; v <= high + step / 2; v += step) g.append(svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: Math.abs(v) < step / 9 ? 'var(--soft)' : 'var(--grid)' }), svg('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, axis(v)));
+  const every = Math.ceil(n / (small ? 6 : 13));
+  lines.normal.forEach((p, i) => { if (i % every === 0) g.append(svg('text', { x: x(i), y: H - 6, 'text-anchor': i ? 'middle' : 'start' }, tick(p, i))); });
+  g.append(svg('path', { d: `${path(lines.best)}${lines.worst.map((p, i) => [p, i]).reverse().map(([p, i]) => `L${x(i).toFixed(1)} ${y(p.v).toFixed(1)}`).join('')}Z`, fill: 'var(--in)', opacity: .08 }));
+  if (target) g.append(svg('line', { x1: L, x2: W - R, y1: y(target), y2: y(target), stroke: 'var(--soft)', 'stroke-dasharray': '6 5', 'stroke-width': 1.5 }));
+  if (before) g.append(svg('path', { d: path(before), fill: 'none', stroke: 'var(--soft)', 'stroke-width': 2, 'stroke-dasharray': '3 5' }));
+  for (const k of ['worst', 'best', 'normal']) g.append(svg('path', { d: path(lines[k]), fill: 'none', stroke: CASES[k][1], 'stroke-width': k === 'normal' ? 3 : 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  // The labels at the end of the lines move apart when they would touch. Equal ones become one.
+  const ends = Object.values(eachCase((k, name) => ({ name, at: y(lines[k].at(-1).v), text: axis(lines[k].at(-1).v) })).reduce((all, e) => { const same = Object.values(all).find((o) => o.text === e.text); if (same) same.name += `, ${e.name.toLowerCase()}`; else all[e.name] = e; return all; }, {})).sort((a, b) => a.at - b.at);
+  ends.forEach((e, i) => { if (i) e.at = Math.max(e.at, ends[i - 1].at + 16); }); const over = Math.max(0, (ends.at(-1)?.at ?? 0) - (H - B)); 
+  for (const e of ends) g.append(svg('text', { class: 'end', x: W - R + 8, y: e.at - over + 4 }, small ? e.text : `${ends.length === 1 ? 'All' : e.name} ${e.text}`));
+  const cross = svg('line', { y1: T, y2: H - B, stroke: 'var(--soft)', opacity: 0 }), dots = eachCase((k, _, color) => svg('circle', { r: 4.5, fill: color, stroke: 'var(--card)', 'stroke-width': 2, opacity: 0 })); g.append(cross, ...dots);
+  box.append(g, tip); tip.style.whiteSpace = 'pre';
+  box.onpointermove = (e) => {
+    const r = g.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - R) * (n - 1))));
+    cross.setAttribute('x1', x(i)); cross.setAttribute('x2', x(i)); cross.setAttribute('opacity', 1);
+    eachCase((k) => lines[k][i].v).forEach((v, j) => { dots[j].setAttribute('cx', x(i)); dots[j].setAttribute('cy', y(v)); dots[j].setAttribute('opacity', 1); });
+    tip.textContent = [unit(lines.normal[i]), ...eachCase((k, name) => `${name}: ${format(lines[k][i].v)}`), before ? `Before: ${format(before[i].v)}` : '', target ? `${targetName}: ${format(target)}` : ''].filter(Boolean).join('\n');
+    tip.style.left = `${Math.max(80, Math.min(r.width - 90, x(i) / W * r.width))}px`; tip.style.top = `${Math.max(70, Math.min(...eachCase((k) => y(lines[k][i].v))) / H * r.height - 12)}px`; tip.style.opacity = 1;
+  };
+  box.onpointerleave = () => { tip.style.opacity = 0; for (const m of [cross, ...dots]) m.setAttribute('opacity', 0); };
+  return box;
+}
+/** A card with a projection. `views` are the things it can show: { name, lines, note, target }. */
+function projection(id, title, views, { spans = [[12, '1 year'], [24, '2 years'], [60, '5 years']] } = {}) {
+  const box = card(''), names = Object.entries(views);
+  const show = () => {
+    const key = views[chosen[id]] ? chosen[id] : names[0][0], v = views[key], lines = v.lines(chosen.span), rows = lines.normal;
+    const tableId = `${id}/${key}`, more = el('details', { open: openTables.has(tableId), ontoggle: (e) => (e.target.open ? openTables.add(tableId) : openTables.delete(tableId)) }, el('summary', {}, 'See every number'), el('div', { class: 'scroll' }, el('table', { class: 'num' }, el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, v.years ? 'Age' : 'End of'), eachCase((_, name) => el('th', { scope: 'col' }, name)))), el('tbody', {}, rows.map((p, i) => el('tr', {}, el('td', {}, v.years ? String(p.age) : i ? when(p.date, { month: 'short', year: 'numeric' }) : 'Now'), eachCase((k) => el('td', {}, shown(lines[k][i].v)))))))));
+    box.replaceChildren(el('div', { class: 'head' }, el('div', {}, el('h2', {}, title), said(v.about)), el('div', { class: 'segs' }, names.length > 1 ? segment(names.map(([k, w]) => [k, w.name]), key, (k) => { chosen[id] = k; show(); }, 'What to show') : null, v.years || v.whole ? null : segment(spans, chosen.span, (n) => { chosen.span = n; show(); }, 'How long'))),
+      el('div', { class: 'cases', style: 'margin-bottom:8px' }, eachCase((_, name, color) => el('span', {}, el('i', { style: `background:${color}` }), name)), v.target ? el('span', {}, el('i', { class: 'dash' }), v.targetName) : null, v.before ? el('span', {}, el('i', { class: 'dash' }), 'Normal, before you moved anything') : null, el('button', { type: 'button', class: 'link', style: 'padding:0;margin-left:auto', onclick: casesDialog }, 'What each case assumes')),
+      caseChart(lines, { target: v.target, targetName: v.targetName, before: v.before?.(chosen.span), label: `${title}: ${v.name ?? ''}`, ...(v.years ? { unit: (p) => `At ${p.age}`, tick: (p, i) => (i ? String(p.age) : `Age ${p.age}`) } : {}), ...(chosen.span > 12 && !v.whole && !v.years ? { tick: (p) => when(p.date, { month: 'short', year: '2-digit' }) } : {}) }), ...[v.note?.()].flat().filter(Boolean).map((t) => (typeof t === 'string' ? el('p', { class: 'small', style: 'margin:10px 0 0' }, t) : t)), said('An estimate, not a promise.'), more);
+  };
+  show();
+  return box;
+}
+const caseLines = (F, value) => (span) => Object.fromEntries(eachCase((k) => [k, F.cases[k].points.slice(0, span + 1).map((p) => ({ date: p.date, v: value(p) * toMain(F.cases[k].fx) }))]));
+/** "Best: March 2027. Normal: ..." with the cases that agree joined. */
+function eachSays(says) {
+  const by = new Map(); eachCase((k, name) => { const t = says(k); by.set(t, [...(by.get(t) ?? []), name]); });
+  return by.size === 1 ? `In all three cases: ${[...by.keys()][0]}.` : `${[...by].map(([t, names]) => `${names.join(' and ')}: ${t}`).join('. ')}.`;
+}
+const shortNote = (F) => { const c = F.cases.worst, n = F.cases.normal, normal = n.low.cash < 1, at = normal ? n.low : c.low; return at.cash >= 1 ? null : `${normal ? 'Even in the normal case' : 'In the worst case'}, the bank would ${at.cash > -1 ? 'be empty' : `be ${usd(-at.cash)} short`} on ${when(at.date, { month: 'long', day: 'numeric', year: 'numeric' })}, even with smaller payments to the cards with interest.`; };
+const percent = (x) => String(Math.round(x * 1000) / 10);
+function casesDialog() {
+  const F = S.future, w = F.wishes, inputs = { best: {}, worst: {} };
+  const has = (words) => S.upcoming.some((u) => u.kind === 'Income' && words.test(u.what)), rows = [['living', 'Living costs, % of your plan'], has(/bonus|aguinaldo/i) && ['bonus', 'Bonus, % of your plan'], has(/stock|acciones/i) && ['stock', 'Stock sales, % of your plan'], S.both && ['fx', 'Pesos per dollar, % up or down'], ['growth', 'Growth of investments a year, % above inflation']].filter(Boolean);
+  const cell = (k, key, name) => (inputs[k][key] = el('input', { value: percent(w[k][key]), inputMode: 'text', autocomplete: 'off', required: true, 'aria-label': `${CASES[k][0]}: ${name}`, style: 'padding:8px;text-align:right' }));
+  const reset = el('button', { type: 'button', class: 'link', style: 'justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'future', reset: true }, 'The cases are back to where they started'); } }, 'Go back to the first numbers');
+  popup('What each case assumes', [said('Normal is your plan as it is. Best and worst are starting guesses. Change them to what you find likely.'),
+    el('div', { style: 'display:grid;grid-template-columns:1fr 70px 58px 70px;gap:10px;align-items:center;font-size:14px' }, ['', 'Best', 'Normal', 'Worst'].map((t) => el('b', { style: 'text-align:right' }, t)), rows.flatMap(([key, name]) => [el('span', {}, name), cell('best', key, name), el('span', { class: 'soft num', style: 'text-align:right' }, percent(F.normal[key])), cell('worst', key, name)])),
+    el('div', { class: 'soft small' }, 'In every case your paycheck and bills stay the same, and income that comes once a year repeats each year. Cards with interest are paid first, then your emergency savings, then investments. If money is tight, those cards get at least the minimum. New card purchases beyond your living costs are not included.'), reset],
+    'Save cases', saveAnd(() => ({ do: 'future', ...Object.fromEntries(['best', 'worst'].map((k) => [k, { ...w[k], ...Object.fromEntries(rows.map(([key]) => [key, readNumber(String(inputs[k][key].value).replace(/[%+]/g, '').replace('−', '-')) / 100])) }])) }), 'Cases saved'));
+}
+
+// ---------- Today
+function ring() {
+  const { limit, spent, to } = S.week, left = limit - spent, share = limit > 0 ? Math.max(0, Math.min(1, left / limit)) : 0, R = 100, C = 2 * Math.PI * R;
+  const days = Math.round((Date.parse(to) - Date.parse(S.today)) / 864e5) + 1, passed = (7 - days + 1) / 7;
+  const state = left < 0 ? ['Over your limit', 'var(--warn)'] : spent > limit * passed + limit * .1 ? ['Going a little fast', 'var(--warn)'] : ['On track', 'var(--mint)'];
+  const arc = svg('circle', { class: 'arc', cx: 118, cy: 118, r: R, stroke: state[1], 'stroke-dasharray': C, 'stroke-dashoffset': C });
+  requestAnimationFrame(() => requestAnimationFrame(() => arc.setAttribute('stroke-dashoffset', share > 0 ? C * (1 - share) : C + 1)));
+  if (!share) arc.setAttribute('stroke-linecap', 'butt');
+  return card('w5 hero', ...[el('h2', { style: 'margin-bottom:4px' }, left < 0 ? 'You went over this week' : 'You can still spend this week'), el('div', { class: 'soft small' }, `${when(S.week.from)} to ${when(to)}`),
+    el('div', { class: 'ring' }, svg('svg', { viewBox: '0 0 236 236', 'aria-hidden': 'true' }, svg('circle', { cx: 118, cy: 118, r: R, stroke: 'var(--hero-track)' }), arc), el('div', {}, whyNumber(el('b', { class: 'num', style: `font-size:${usd(Math.abs(left)).length > 8 ? 25 : usd(Math.abs(left)).length > 6 ? 32 : usd(Math.abs(left)).length > 5 ? 38 : 46}px` }, usd(Math.abs(left))), left < 0 ? 'Over your limit this week' : 'Left to spend this week', whyWeek), el('span', { class: 'soft num' }, second(Math.abs(left))))),
+    el('div', { style: 'font-weight:650' }, state[0]), el('div', { class: 'soft small num' }, left > 0 ? `${days > 1 ? `About ${usd(left / days)} a day until ${when(to, { weekday: 'long' })}.` : 'Your new week starts tomorrow.'} You spent ${usd(spent)} of ${usd(limit)}.` : `You spent ${usd(spent)} of ${usd(limit)}.`), weekSplit(), weekNote()].filter(Boolean));
+}
+/** How much of this week's spending left the bank, and how much waits for a card's bill. */
+const isCard = (account) => S.cards.some((c) => c.account === account) || /credit|\bcard\b|tarjeta/i.test(account);
+function weekPaid() {
+  const out = { bank: 0, card: 0, unknown: 0 };
+  for (const e of S.entries) if (e.date >= S.week.from && e.date <= S.week.to) out[!e.account ? 'unknown' : isCard(e.account) ? 'card' : 'bank'] += e.limit;
+  return out;
+}
+function weekSplit() {
+  const p = weekPaid(), text = [p.bank >= .5 && `${usd(p.bank)} from the bank`, p.card >= .5 && `${usd(p.card)} on cards`, p.unknown >= .5 && `${usd(p.unknown)} not sure how`].filter(Boolean);
+  return text.length ? el('div', { class: 'soft small num' }, `${text.join(', ')}.`) : null;
+}
+/** What came from earlier weeks, and where this week's leftover goes. */
+function weekNote() {
+  const { base, carry, covered, next, start } = S.week, lines = [];
+  if (Math.abs(carry) >= .5) lines.push(carry > 0 ? `${usd(base)} for this week, plus ${usd(carry)} left from before.` : `${usd(base)} for this week, minus ${usd(-carry)} you went over before.`);
+  if (!next) lines.push(`From ${when(start, { weekday: 'long', month: 'long', day: 'numeric' })}, what you do not spend carries over.`);
+  else if (next.covers >= .5) lines.push(`If you spend nothing more, ${usd(next.covers)} goes toward the days your cash is below zero${next.carry >= .5 ? `, and ${usd(next.carry)} moves to next week` : ''}.`);
+  else if (Math.abs(next.carry) >= .5) lines.push(next.carry > 0 ? `If you spend nothing more, ${usd(next.carry)} moves to next week.` : `Next week starts with ${usd(-next.carry)} less.`);
+  if (covered >= .5) lines.push(`Your leftovers have put ${usd(covered)} toward the days below zero so far.`);
+  return lines.length ? el('div', { class: 'small num', style: 'margin-top:16px;padding-top:14px;border-top:1px solid var(--hero-track);color:var(--hero-soft);max-width:340px;display:grid;gap:6px' }, lines.map((t) => el('div', {}, t))) : null;
+}
+function quickAdd() {
+  draft.currency ??= S.main;
+  const box = card('w7'), spendable = ['Groceries', 'Eating out', 'Gas and car', 'Shopping', 'Food delivery', 'Subscriptions', 'Health', 'Gifts'], earned = ['Salary', 'Bonus', 'Other income'];
+  const amount = el('input', { ...amountInput(draft.amount), id: 'amount', 'aria-label': 'Amount', oninput: () => { draft.amount = amount.value; hint(); } });
+  const what = el('input', { placeholder: 'What for? (optional)', 'aria-label': 'What for', value: draft.what ?? '', oninput: () => { draft.what = what.value; } });
+  const [dateLabel, date] = field('Date', { type: 'date', value: draft.date ?? S.today, max: S.today, onchange: () => { draft.date = date.value; hint(); } });
+  const [accountLabel, account] = field('Paid with or received in', { onchange: () => { draft.account = account.value; hint(); } }, ['', ...S.accounts].map((a) => el('option', { value: a, selected: a === draft.account }, a || 'Not sure')));
+  const line = el('div', { class: 'soft small num', style: 'min-height:21px' }), chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Category' });
+  const button = el('button', { class: 'main', style: 'width:100%;margin-top:16px;font-size:17px' }, 'Add');
+  function hint() {
+    const v = readNumber(amount.value);
+    if (!(v > 0)) { line.textContent = 'Type an amount, then press Enter.'; return; }
+    const dollars = draft.currency === 'MXN' ? v / S.fx : v, inWeek = (draft.date ?? S.today) >= S.week.from;
+    line.textContent = `${S.both ? `That is ${other(v, draft.currency)}.` : ''}${draft.type === 'Spending' && inWeek ? ` You would have ${usd(S.week.limit - S.week.spent - dollars)} left this week.` : ''}`;
+    if (draft.type === 'Spending' && draft.account) {
+      const c = S.cards.find((x) => x.account === draft.account);
+      line.textContent += c?.next ? ` It stays in your bank until about ${when(c.next.due)}, when the ${c.debt} bill is due.` : isCard(draft.account) ? ' You pay it later, with that card’s bill.' : ' It leaves your bank now.';
+    }
+  }
+  function drawChips() {
+    const main = draft.type === 'Income' ? earned : spendable, all = main.includes(draft.category) ? main : [...main, draft.category];
+    const more = el('select', { 'aria-label': 'More categories', style: 'width:120px;padding:6px 10px;border-radius:999px;font-size:15px', onchange: () => { if (more.value) { draft.category = more.value; drawChips(); } } }, el('option', { value: '' }, 'More…'), ...S.categories.filter((c) => !all.includes(c)).map((c) => el('option', {}, c)));
+    chips.replaceChildren(...all.map((c) => el('button', { type: 'button', 'aria-pressed': String(c === draft.category), onclick: () => { draft.category = c; drawChips(); amount.focus(); } }, `${icons[c] ?? '•'} ${c}`)), more);
+  }
+  const form = el('form', { onsubmit: async (e) => {
+    e.preventDefault();
+    const v = readNumber(amount.value), sent = { ...draft };
+    if (!(v > 0)) { amount.focus(); return toast('Type an amount first.'); }
+    if (button.disabled) return;
+    button.disabled = true;
+    const saved = await act(async () => {
+      S = await ask('change', { do: 'add', date: sent.date ?? S.today, what: sent.what || sent.category, type: sent.type, category: sent.category, account: sent.account ?? '', amount: v, currency: sent.currency });
+      draft = { type: sent.type, currency: sent.currency, category: sent.category, account: sent.account };
+      draw(); toast(`${sent.type === 'Income' ? 'Earned' : 'Spent'} ${own(v, sent.currency, true)} added`, true);
+    });
+    button.disabled = false;
+    if (saved) { $('#amount')?.focus(); askAboutNew(); }
+  } },
+    el('div', { style: 'display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap' }, segment([['Spending', 'Spent'], ['Income', 'Earned']], draft.type, (t) => { draft.type = t; draft.category = t === 'Income' ? 'Salary' : 'Groceries'; drawChips(); hint(); }, 'Spent or earned'), currencyPick(draft.currency, (c) => { draft.currency = c; hint(); })),
+    el('div', { class: 'amount' }, el('span', { 'aria-hidden': 'true' }, '$'), amount), line, chips, what, el('div', { class: 'fields', style: 'margin-top:12px' }, dateLabel, accountLabel), button);
+  box.append(el('h2', {}, 'Add money in or out'), form);
+  drawChips(); hint();
+  return box;
+}
+function payDialog(item) {
+  const [label, amount] = field(`How much${inWord(item.currency)}?`, amountInput(Math.round(item.amount * 100) / 100));
+  popup(item.kind === 'Income' ? `${item.what} arrived` : `${item.what} is paid`, [el('div', { class: 'soft' }, item.kind === 'Income' ? 'It adds this to your bank balance and to your income.' : 'It takes this from your bank balance and writes it in your entries.'), label], item.kind === 'Income' ? 'It arrived' : 'I paid it',
+    async () => { S = await ask('change', { do: 'paid', row: item.row, paid: true, amount: readNumber(amount.value) }); draw(); toast(`${item.what} marked`, true); setTimeout(askAboutNew); });
+  amount.select();
+}
+function payment(item, withCash = true) {
+  const income = item.kind === 'Income', late = !item.done && item.date < S.today && item.date >= S.balance.date;
+  return el('div', { class: `row ${item.done ? 'done' : ''}` }, el('div', { class: 'date num' }, el('span', {}, when(item.date, { month: 'short' })), el('b', {}, when(item.date, { day: 'numeric' }))),
+    el('div', { class: 'grow' }, el('div', { style: 'font-weight:600' }, item.what), el('div', { class: `small num ${withCash && item.cash !== null && item.cash < 0 && !item.done ? 'minus' : 'soft'}` }, item.done ? (income ? 'Arrived' : 'Paid') : late ? 'Not marked yet' : withCash && item.cash !== null ? (item.cash < 0 ? `You would be ${usd(-item.cash)} short` : `Leaves ${usd(item.cash)} in the bank`) : when(item.date, { weekday: 'long' }))),
+    el('div', { class: 'right num' }, el('div', { class: income ? 'plus' : '', style: 'font-weight:650' }, `${income ? '+' : ''}${own(item.amount, item.currency)}`), el('div', { class: 'soft small' }, other(item.amount, item.currency))),
+    el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(item.done), 'aria-label': `${item.what}, ${when(item.date)}: ${income ? 'arrived' : 'paid'}`, title: item.done ? 'Take the mark off' : income ? 'It arrived' : 'I paid it', onclick: () => (item.done ? change({ do: 'paid', row: item.row, paid: false }, `${item.what} is not marked anymore`) : payDialog(item)) }, '✓'));
+}
+function balanceDialog() {
+  const [label, amount] = field(`Money in the bank now, all accounts together${inWord(S.balance.currency)}`, { ...amountInput(), placeholder: String(S.balance.amount) });
+  const items = S.upcoming.filter((u) => S.since.includes(u.row)), checks = items.map((u) => [u, el('input', { type: 'checkbox', checked: u.date < S.today })]);
+  popup('Update your bank balance', [label, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null], 'Save balance',
+    saveAnd(() => ({ do: 'balance', amount: readNumber(amount.value), paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }), 'Bank balance updated'));
+}
+function today() {
+  const R = S.results, soon = S.upcoming.filter((u) => (u.date >= S.today || (!u.done && S.since.includes(u.row))) && u.date <= plus(S.today, 16)), points = R.cash.filter((c) => c.date >= S.today).slice(0, 91);
+  const lowest = points.reduce((a, b) => (b.cash < a.cash ? b : a), points[0] ?? { cash: 0, date: S.today }), old = Math.round((Date.parse(S.today) - Date.parse(S.balance.date)) / 864e5);
+  return [yearCard(), newCardsCard(), billsCard(), twinsCard(), statementsCard(), ring(), quickAdd(), ...moneyCards(), sendCard(),
+    card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), el('button', { class: 'plain', style: 'margin:14px 0 22px', onclick: balanceDialog }, 'Update balance'),
+      el('h2', { style: 'margin-bottom:4px' }, 'Coming up'), el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Tick what you paid or received.'), soon.length ? el('div', {}, soon.map((u) => payment(u))) : el('p', { class: 'soft' }, 'Nothing in the next two weeks.')),
+    card('w7', el('h2', { style: 'margin-bottom:4px' }, 'Your cash, next three months'), el('p', { class: 'soft num', style: 'margin:0 0 14px' }, lowest.cash < 0 ? el('span', {}, el('b', { class: 'minus' }, `You would be ${usd(Math.abs(lowest.cash))} short on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`), ' Try a change in Plan to fix it.', S.week.covered >= .5 && S.balance.date < S.week.from ? ' What you saved since your last bank balance shows here once you update it.' : '') : `The lowest point is ${usd(lowest.cash)} on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`, ' ', el('button', { type: 'button', class: 'link', onclick: () => sheet(`Your cash on ${when(lowest.date, { month: 'long', day: 'numeric' })}`, ...whyCash(R, lowest.date)()) }, 'Why this number?')),
+      points.length > 1 ? lineChart(points, `Cash for the next three months. Lowest ${usd(lowest.cash)} on ${when(lowest.date)}`) : null,
+      el('div', { class: 'tiles', style: 'margin-top:26px' }, tile(`You can save in ${S.year}`, R.saved, null, whySaved(R)), tile('Net worth today', R.worth, null, whyWorth)), statementsBox())];
+}
+const tile = (label, value, extra, reason) => el('div', {}, el('div', { class: 'soft small' }, label), whyNumber(el('div', { class: `big num ${value < 0 ? 'minus' : ''}`, style: 'font-size:27px' }, usd(value)), label, reason), el('div', { class: 'soft small num' }, second(value)), extra ?? null);
+const shortName = (account) => account.replace(/^(US|MX) - /, '');
+function statementsCard() {
+  const ready = S.statements.filter((d) => d.missing), count = ready.reduce((n, d) => n + d.missing, 0);
+  return count ? card('', el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', { style: 'flex:1;min-width:220px' }, el('h2', { style: 'margin-bottom:4px' }, count === 1 ? '1 statement should be ready to upload' : `${count} statements should be ready to upload`), el('div', { class: 'soft small' }, ready.map((d) => `${shortName(d.account)}, ${d.missing > 1 ? `${d.missing} statements since` : 'closed about'} ${when(d.closes)}`).join(' · '))), el('button', { class: 'main', onclick: () => $('#pdfs').click() }, 'Choose files'))) : null;
+}
+function statementsBox() {
+  const status = el('div', { role: 'status', style: 'text-align:left' }), again = el('button', { class: 'link', onclick: () => read([]) }, 'Read the statements folder');
+  async function read(list) {
+    if (uploading) return;
+    status.replaceChildren(); again.disabled = true;
+    if (list.length && !(await uploadAll(list, status)).some((r) => r.state === 'filed')) { again.disabled = false; return; }
+    const note = said('Reading all your statements…'); status.append(note);
+    await act(async () => {
+      const r = await ask('statements'), parts = [r.added ? `${r.added} new ${r.added === 1 ? 'line' : 'lines'} added` : 'No new lines', r.matched ? `${r.matched} matched to what you typed` : '', r.state.twins.length ? `${r.state.twins.length} to check` : ''].filter(Boolean).join(', ');
+      S = r.state;
+      const kept = status.childNodes.length > 1 ? [...status.childNodes].filter((x) => x !== note) : [];
+      draw(); $('#filed')?.replaceChildren(...kept);
+      if (r.problems.length) popup('Some files need a look', [el('div', {}, `${parts}.`), ...r.problems.map((p) => el('div', { class: 'note small' }, p))], 'OK', async () => {}, null); else { toast(parts, r.added + r.matched > 0); if (S.twins.length) twinDialog(S.twins[0]); }
+    });
+    note.remove(); again.disabled = false;
+  }
+  status.id = 'filed';
+  return el('div', { style: 'margin-top:26px' }, el('h3', { style: 'margin-bottom:10px' }, 'Got a new statement?'), dropBox(read, 'pdfs', 'It goes to the folder of its month. What you typed is not counted twice. If the app is not sure, it asks you.', again), status,
+    S.statements.length ? el('details', {}, el('summary', {}, 'When is the next one?'), el('div', { style: 'margin-top:8px' }, S.statements.map((d) => el('div', { class: 'row', style: 'padding:9px 0' }, el('div', { class: 'grow' }, shortName(d.account)), el('div', { class: 'right num small' }, d.missing ? el('b', {}, d.missing > 1 ? `${d.missing} to upload` : 'Ready') : `about ${when(d.from)}`)))), said('Estimated from the closing dates of your last statements.')) : null);
+}
+/** A card in the statements that the plan does not have. */
+function newCardsCard() {
+  if (!S.newCards.length) return null;
+  const c = S.newCards[0];
+  return card('', el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', { style: 'flex:1;min-width:220px' }, el('h2', { style: 'margin-bottom:4px' }, S.newCards.length === 1 ? 'A new card is not in your plan' : `${S.newCards.length} new cards are not in your plan`), said(S.newCards.map((x) => shortName(x.account)).join(', '))), el('button', { class: 'main', onclick: () => editPlan({ add: S.newCards }) }, 'Add to your plan'), S.cards.some((x) => !x.account) ? el('button', { class: 'plain', onclick: () => { const [a, which] = field('Which one is it?', {}, S.cards.filter((x) => !x.account).map((x) => el('option', {}, x.debt))); popup(shortName(c.account), [a], 'Save', saveAnd(() => ({ do: 'card', debt: which.value, account: c.account, closes: Number(c.closes.slice(8)), due: S.cards.find((x) => x.debt === which.value).dueDay ?? Number((c.due ?? c.closes).slice(8)) }), 'Card joined')); } }, 'I have it already') : null));
+}
+function yearCard() {
+  return S.nextYear ? card('', el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', { style: 'flex:1;min-width:220px' }, el('h2', { style: 'margin-bottom:4px' }, `It is time for your ${S.nextYear} plan`), said(`It starts from today with the same bills, cards and goals. Your ${S.year} workbook is kept.`)), el('button', { class: 'main', onclick: () => editPlan({ newYear: true }) }, `Start ${S.nextYear}`))) : null;
+}
+
+// ---------- bank and cards
+const cardOf = (debt) => S.cards.find((c) => c.debt === debt);
+/** What a card asks for next: the bill that is open, or an estimate of the next one. */
+function billOf(c) {
+  const b = c.last, open = b && (b.state === 'due' || b.state === 'late');
+  if (open) return { due: b.due, known: true, late: b.state === 'late', amount: Math.max(0, b.full - b.paid), minimum: Math.max(0, b.minimum - b.paid), planned: b.planned };
+  return c.next ? { due: c.next.due, known: false, late: false, amount: c.next.about, minimum: null, planned: c.next.planned } : null;
+}
+/** Is the plan enough for this bill? */
+function trouble(c) {
+  const b = billOf(c), show = (x) => own(x, c.currency);
+  if (!b || b.amount < 1) return null;
+  if (b.late) return `This was due on ${when(b.due)}. Did you pay it?`;
+  const least = b.known ? b.minimum : c.next.revolving ? c.next.lastMinimum : 0;
+  if (b.planned < 1) return `Your plan has no payment by ${when(b.due)}.`;
+  if (b.planned < least - .5) return `Your plan pays ${show(b.planned)}. The minimum is ${b.known ? '' : 'about '}${show(least)}.`;
+  if (!c.next?.revolving && b.amount - b.planned > Math.max(1, b.amount * .02)) return `Your plan pays ${show(b.planned)}. To avoid interest, pay ${b.known ? '' : 'about '}${show(b.amount)}.`;
+  return null;
+}
+function billDialog(c) {
+  const b = c.last;
+  const [a, closes] = field('Statement closed on', { type: 'date', required: true, value: b?.closes ?? '', max: S.today }), [d, due] = field('Due on', { type: 'date', required: true, value: b?.due ?? '' });
+  const [e, full] = field('To avoid interest', amountInput(b?.full)), [f, minimum] = field('Minimum', amountInput(b?.minimum)), [g, paid] = field('Paid so far', amountInput(b?.paid ?? 0));
+  popup(`${c.debt} bill`, [said(`Copy these from the last statement${inWord(c.currency)}. The app fills them in by itself when it can read the PDF.`), el('div', { class: 'fields' }, a, d), el('div', { class: 'fields' }, e, f, g)], 'Save bill',
+    saveAnd(() => ({ do: 'bill', debt: c.debt, closes: closes.value, due: due.value, full: readNumber(full.value), minimum: readNumber(minimum.value), paid: Math.max(0, readNumber(paid.value) - (b && closes.value === b.closes ? b.marked : 0)) }), `${c.debt} bill saved`));
+}
+function datesDialog(c) {
+  const [a, closes] = field('Day the statement closes', { ...amountInput(c.closesDay ?? ''), placeholder: '8' }), [b, due] = field('Day the payment is due', { ...amountInput(c.dueDay ?? ''), placeholder: '28' });
+  const [d, account] = field('Its name in your statements', {}, ['', ...S.accounts.filter((x) => isCard(x) || x === c.account)].map((x) => el('option', { value: x, selected: x === c.account }, x || 'Not there yet')));
+  popup(`${c.debt} dates`, [el('div', { class: 'fields' }, a, b), d], 'Save dates', saveAnd(() => ({ do: 'card', debt: c.debt, account: account.value || null, closes: readNumber(closes.value), due: readNumber(due.value) }), `${c.debt} updated`));
+}
+function cardDialog(c) {
+  const b = c.last, n = c.next, show = (x) => own(x, c.currency, true), list = [], go = (open) => () => { $('#dialog').close(); open(); };
+  if (b) list.push(['Statement closed', when(b.closes)], ['To avoid interest', show(b.full)], ['Minimum', show(b.minimum)], ['Paid', show(b.paid)], ['Due', when(b.due), { paid: 'Paid in full', minimum: 'The minimum is covered. The rest adds interest', nothing: 'Nothing to pay', late: 'Not paid yet', due: 'Not paid yet' }[b.state], true]);
+  const next = n && [['Closes', `about ${when(n.closes)}`], ['On the card now', show(Math.max(0, c.owed - c.plans.reduce((x, p) => x + p.owed, 0)))], ...c.plans.filter((p) => p.next && p.next <= n.closes).map((p) => [p.name, show(p.nextAmount), 'Installment that will be billed']), n.revolving && (n.about - (c.owed - c.plans.reduce((x, p) => x + p.owed, 0)) - c.plans.filter((p) => p.next && p.next <= n.closes).reduce((x, p) => x + p.nextAmount, 0) >= 1 ? ['Interest', 'about ' + show(n.about - (c.owed - c.plans.reduce((x, p) => x + p.owed, 0)) - c.plans.filter((p) => p.next && p.next <= n.closes).reduce((x, p) => x + p.nextAmount, 0)), 'Because the last bill was not paid in full'] : ['Interest', 'Not known', 'The last bill was not paid in full, and this card’s rate is missing']), ['To avoid interest', `about ${show(n.about)}`, `Due about ${when(n.due)}. New purchases add to it.`, true], ['In your plan', show(n.planned), 'Between the last due date and this one']].filter(Boolean);
+  const text = trouble(c), links = [['Type the bill', () => billDialog(c)], [c.closesDay ? 'Change dates' : 'Set its dates', () => datesDialog(c)]];
+  sheet(c.debt, text ? el('div', { class: 'note' }, text) : null, el('div', { class: 'lines' }, b ? [el('h3', { style: 'margin:4px 0' }, 'Last bill'), ...list.map(line)] : said('No bill yet.'), next ? [el('h3', { style: 'margin:20px 0 4px' }, 'Next bill, estimated'), ...next.map(line)] : null), el('div', { style: 'display:flex;gap:18px;flex-wrap:wrap' }, links.map(([t, open]) => el('button', { type: 'button', class: 'link', onclick: go(open) }, t))));
+}
+const inDays = (iso) => { const n = Math.round((Date.parse(iso) - Date.parse(S.today)) / 864e5); return n < 0 ? `${times(-n, 'day')} ago` : n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; };
+/** Bills that need something now. */
+function billsCard() {
+  const now = S.cards.map((c) => [c, billOf(c), trouble(c)]).filter(([, b, t]) => b && b.amount >= 1 && (b.late || (b.known && b.due <= plus(S.today, 7)) || (t && b.due <= plus(S.today, 14)))).sort((a, b) => a[1].due.localeCompare(b[1].due));
+  return now.length ? card('', el('h2', { style: 'margin-bottom:6px' }, now.length === 1 ? 'A card payment needs you' : `${now.length} card payments need you`), now.map(([c, b, t]) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { style: 'font-weight:650' }, `${c.debt}, due ${b.known ? '' : 'about '}${when(b.due)}, ${inDays(b.due)}`), t ? el('div', { class: 'small minus' }, t) : null, el('div', { class: 'soft small num' }, b.known ? `Minimum ${own(b.minimum, c.currency, true)}. Pay ${own(b.amount, c.currency, true)} to avoid interest.` : `About ${own(b.amount, c.currency)} avoids interest.`)), el('button', { class: 'plain', onclick: () => cardDialog(c) }, 'See the bill')))) : null;
+}
+function moneyCards() {
+  const R = S.results, payday = R.flow.find((x) => x.in && x.date > S.today)?.date, end = payday ? plus(payday, -1) : R.cash.at(-1)?.date, at = R.cash.find((c) => c.date === end);
+  const out = at ? cashLines(R, end).slice(1, -1).filter(([, v]) => v < 0) : [], leaving = -out.reduce((n, [, v]) => n + v, 0), week = weekPaid();
+  const bills = S.cards.map((c) => [c, billOf(c)]).filter(([c, b]) => b || !c.closesDay).sort((a, b) => (a[1]?.due ?? '9').localeCompare(b[1]?.due ?? '9')), dollars = (x, c) => (c.currency === 'MXN' ? x / S.fx : x);
+  const soon = bills.filter(([, b]) => b && b.due <= plus(S.today, 31)), together = soon.reduce((n, [c, b]) => n + dollars(b.amount, c), 0), added = S.cards.filter((c) => c.spent >= .5 || (c.fromStatement && Math.abs(c.owed - S.debts.find((d) => d.name === c.debt).owed) >= 1));
+  return [
+    at && payday ? card('w5 short', el('h2', { style: 'margin-bottom:4px' }, 'Leaves your bank'), said(`Before your next money in, on ${when(payday, { weekday: 'long', month: 'long', day: 'numeric' })}`), el('div', { style: 'margin:12px 0 6px' }, whyNumber(el('div', { class: 'big num' }, usd(leaving)), 'Leaves your bank', whyCash(R, end))), el('div', {}, out.map(([what, v, note]) => line([what, -v, note])), line([`Left on ${when(end)}`, at.cash, '', true]))) : null,
+    bills.length ? card(at && payday ? 'w7' : '', el('h2', { style: 'margin-bottom:4px' }, 'Goes on your next card bills'), said('This stays in your bank until each bill is due.'), el('div', { style: 'margin:12px 0 6px' }, whyNumber(el('div', { class: 'big num' }, usd(together)), 'Card bills in the next month', () => [lines([...soon.map(([c, b]) => [c.debt, dollars(b.amount, c), `${b.known ? 'Due' : 'Estimated, due about'} ${when(b.due)}${S.both && c.currency !== S.main ? `, ${own(b.amount, c.currency)}` : ''}`]), ['Together', together, '', true]]), said('These are the amounts that avoid interest. They include installments and what you already bought.')]), el('div', { class: 'soft small num' }, `due by ${when(plus(S.today, 31))}, to avoid interest${week.card >= .5 ? `. You bought ${usd(week.card)} on cards this week` : ''}`)),
+      el('div', {}, bills.map(([c, b]) => el('div', { class: 'row bill', style: 'padding:9px 0' }, b ? el('div', { class: 'date num' }, el('span', {}, when(b.due, { month: 'short' })), el('b', {}, when(b.due, { day: 'numeric' }))) : null, el('div', { class: 'grow' }, el('div', { style: 'font-weight:600' }, c.debt), el('div', { class: `small ${trouble(c) ? 'minus' : 'soft'}` }, trouble(c) ?? (!b ? 'Its dates are missing' : b.amount < 1 ? 'Nothing to pay so far' : b.known ? `Minimum ${own(b.minimum, c.currency)}` : c.next.revolving && b.planned ? `Your plan pays ${own(b.planned, c.currency)}. The rest adds interest` : c.last?.state === 'minimum' ? 'The last minimum is covered' : c.last?.state === 'paid' ? 'The last bill is paid' : 'Estimated'))), b ? el('div', { class: 'right num' }, el('div', { style: 'font-weight:650' }, `${b.known ? '' : 'about '}${own(b.amount, c.currency)}`), el('div', { class: 'soft small' }, other(b.amount, c.currency))) : null, el('button', { class: 'plain', 'aria-label': `${c.debt} bill`, onclick: () => (b ? cardDialog(c) : datesDialog(c)) }, b ? 'See' : 'Set')))),
+      added.length ? el('div', { class: 'note', style: 'margin-top:14px;background:var(--fill)' }, added.map((c) => el('div', { style: 'display:flex;gap:12px;align-items:center;justify-content:space-between;padding:4px 0' }, el('span', { class: 'small num' }, c.spent >= .5 ? `${c.debt}: ${own(c.spent, c.currency, true)} bought since ${when(c.balance)} is not in what you owe yet.` : `${c.debt}: your statement of ${when(c.balance)} makes it ${own(c.owed, c.currency)}.`), el('button', { class: 'plain', onclick: () => change({ do: 'owed', debt: c.debt, amount: c.owed }, `${c.debt} updated`) }, 'Update')))) : null) : null];
+}
+
+// ---------- Installments
+function installments() {
+  const all = S.cards.flatMap((c) => c.plans.map((p) => ({ ...p, card: c, rate: c.currency === 'MXN' ? S.fx : 1 }))), live = all.filter((p) => p.next), owed = live.reduce((n, p) => n + p.owed / p.rate, 0), extra = live.reduce((n, p) => n + p.extra / p.rate, 0);
+  const months = new Map(), ends = new Map();
+  for (const p of all) for (const x of p.pays) if (x.date >= S.today) { const m = x.date.slice(0, 7); months.set(m, [...(months.get(m) ?? []), { name: p.name, card: p.card.debt, usd: x.amount / p.rate }]); }
+  for (const p of live) ends.set(p.ends.slice(0, 7), [...(ends.get(p.ends.slice(0, 7)) ?? []), p.name]);
+  const rows = [...months].sort(([a], [b]) => a.localeCompare(b)).map(([m, list]) => ({ m, list, usd: list.reduce((n, x) => n + x.usd, 0) })), top = Math.max(...rows.map((r) => r.usd), 1), last = rows.at(-1);
+  const planDialog = (debt) => {
+    const cards = S.cards.map((c) => c.debt), [a, which] = field('Card', {}, cards.map((x) => el('option', { selected: x === debt }, x))), [b, name] = field('What for', { required: true, maxLength: 80, placeholder: 'Laptop' });
+    const [c, amount] = field('Amount split', amountInput()), [d, monthly] = field('Each month', amountInput()), [e, of] = field('Payments in all', { ...amountInput(), placeholder: '12' }), [f, left] = field('Not billed yet', { ...amountInput(), placeholder: '12' }), [g, next] = field('Next one is billed on', { type: 'date', required: true, min: plus(S.today, 1) });
+    popup('Add an installment plan', [said('Plans on your statements appear by themselves. Add one here when you just made it. When its statement arrives, it is not counted twice.'), a, b, el('div', { class: 'fields' }, c, d), el('div', { class: 'fields' }, e, f, g)], 'Add plan', saveAnd(() => ({ do: 'addPlan', debt: which.value, name: name.value, amount: readNumber(amount.value), monthly: readNumber(monthly.value), of: readNumber(of.value), left: readNumber(left.value), next: next.value }), 'Plan added'));
+  };
+  const edit = (p) => { const [a, name] = field('Name', { required: true, maxLength: 80, value: p.name }); popup(p.name, [a, el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'dropPlan', id: p.id }, `${p.name} removed`); } }, 'It ended early or is not mine, remove it'), said('Removing it here does not change what you owe. Update the card’s balance in Debts if it changed.')], 'Save', saveAnd(() => ({ do: 'namePlan', id: p.id, name: name.value }), 'Name saved')); };
+  const whyOwedPlans = () => [lines([...live.map((p) => [p.name, p.owed / p.rate, `${p.card.debt}${S.both && p.card.currency !== S.main ? `, ${own(p.owed, p.card.currency)}` : ''}`]), ['Not billed yet', owed, '', true]]), extra >= .5 ? said(`Fees and interest add about ${usd(extra)} until the end.`) : null];
+  const ahead = [S.today, ...S.future.cases.normal.points.slice(1).map((p) => p.date)], until = Math.max(2, ahead.findIndex((d) => !all.some((p) => p.pays.some((x) => x.date > d))));
+  const leftAt = (k, d, first) => all.reduce((n, p) => n + p.pays.filter((x) => (first ? x.date >= d : x.date > d)).reduce((m, x) => m + x.amount, 0) / (p.card.currency === 'MXN' ? S.future.cases[k].fx : 1), 0);
+  const graph = () => projection('installments', 'How your installments go down', { left: { whole: true, about: 'What is left to pay at the end of each month, with fees.', lines: () => Object.fromEntries(eachCase((k) => [k, ahead.slice(0, until + 1).map((date, i) => ({ date, v: leftAt(k, date, !i) * toMain(S.future.cases[k].fx) }))])), note: () => S.both ? 'The payments are fixed, so only the exchange rate changes these lines. New installments would move them up.' : 'The payments are fixed. New installments would move the line up.' } });
+  const row = (p) => { const show = (x) => own(x, p.card.currency); return el('div', { style: 'padding:16px 0;border-top:1px solid var(--line)' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:start' }, el('div', { style: 'min-width:0' }, el('div', { style: 'font-weight:650;overflow-wrap:anywhere' }, p.name), el('div', { class: 'soft small num' }, `${show(p.amount)} in ${p.of} payments`)), el('div', { class: 'num', style: 'text-align:right;white-space:nowrap' }, el('div', { style: 'font-weight:650' }, `${show(p.monthly)} a month`), el('div', { class: 'soft small' }, other(p.monthly, p.card.currency)))),
+    el('div', { class: 'bar', style: 'margin:10px 0 6px;height:8px', role: 'img', 'aria-label': `${p.billed} of ${p.of} billed` }, el('i', { style: `width:${p.billed / p.of * 100}%` })),
+    el('div', { style: 'display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap' }, el('div', { class: 'soft small num' }, `${p.billed} of ${p.of} billed. ${show(p.owed)} left${p.extra >= .5 ? `, plus about ${show(p.extra)} in fees and interest` : ', no interest'}. Last payment in ${monthYear(p.ends)}.`), el('button', { class: 'link small', style: 'padding:0', 'aria-label': `Change ${p.name}`, onclick: () => edit(p) }, 'Change'))); };
+  const add = el('button', { class: 'main', onclick: () => planDialog() }, 'Add a plan');
+  if (!S.cards.length) return [card('', el('h2', {}, 'Installments'), el('p', { class: 'soft', style: 'margin:0' }, 'Purchases that a card splits in monthly payments show here. You have no cards in your plan.'))];
+  if (!live.length) return [card('', el('h2', {}, 'Installments'), el('p', { class: 'soft' }, 'No installments on your cards. Press Read the statements folder in Today to look again, or add one.'), add)];
+  return [card('w5 hero', el('h2', { style: 'margin-bottom:8px' }, 'Installments not billed yet'), whyNumber(el('div', { class: 'big num', style: 'font-size:46px' }, usd(owed)), 'Installments not billed yet', whyOwedPlans), el('div', { class: 'soft num' }, second(owed)), el('div', { style: 'margin-top:14px;font-weight:650' }, `${times(live.length, 'plan')}. The last payment is in ${monthYear(`${last.m}-01`)}`), el('div', { class: 'small num', style: 'margin-top:10px;color:var(--hero-soft);max-width:330px' }, `This is part of what you owe on your cards, not extra.${extra >= .5 ? ` Fees and interest add about ${usd(extra)} more.` : ''}`), el('div', { style: 'margin-top:18px' }, add)),
+    card('w7', el('h2', { style: 'margin-bottom:4px' }, 'What you pay each month'), said('By the month each bill is due.'), el('div', { style: 'margin-top:14px' }, rows.map((r) => el('div', { style: 'margin-bottom:14px' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px;font-size:15px' }, el('span', {}, monthYear(`${r.m}-01`)), whyNumber(el('b', { class: 'num' }, `${usd(r.usd)}`), `Installments in ${monthYear(`${r.m}-01`)}`, () => [lines([...r.list.map((x) => [x.name, x.usd, x.card]), ['Together', r.usd, second(r.usd), true]])])), el('div', { class: 'bar', style: 'height:10px;margin-top:5px', 'aria-hidden': 'true' }, el('i', { style: `width:${r.usd / top * 100}%;background:var(--out)` })), ends.has(r.m) ? el('div', { class: 'soft small', style: 'margin-top:4px' }, `Ends: ${ends.get(r.m).join(', ')}`) : null)))),
+    graph(),
+    el('div', { class: 'plans' }, S.cards.filter((c) => c.plans.some((p) => p.next)).map((c) => { const mine = live.filter((p) => p.card === c), left = mine.reduce((n, p) => n + p.owed, 0), d = S.debts.find((x) => x.name === c.debt); return el('section', { class: 'card' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px;margin-bottom:10px' }, el('div', {}, el('h3', {}, c.debt), el('div', { class: 'soft small num' }, `${own(left, c.currency)} of the ${own(c.owed, c.currency)} you owe`)), whyNumber(el('span', { class: 'soft small' }, 'You owe'), c.debt, whyCard(c, d))), /^\d{4}-/.test(d.free) && mine.some((p) => p.ends.slice(0, 7) > d.free.slice(0, 7)) ? el('div', { class: 'note', style: 'margin-bottom:12px;background:var(--fill)' }, `Your plan pays this card off in ${monthYear(d.free)}, before the last installment.`) : null, mine.map(row)); }))];
+}
+
+// ---------- Plan
+function plan() {
+  const base = S.results, now = { living: S.living, pay: S.pay, fx: S.fx, once: Object.fromEntries(S.once.map((o) => [o.row, o.count])) }, trial = structuredClone(now);
+  const out = el('div', { class: 'tiles', 'aria-live': 'polite' }), chart = el('div'), graph = el('div'), save = el('button', { class: 'main', disabled: true }, 'Save these numbers'), reset = el('button', { class: 'plain', disabled: true }, 'Start over');
+  const actions = () => [...['living', 'pay', 'fx'].filter((k) => trial[k] !== now[k]).map((name) => ({ do: 'number', name, value: trial[name] })), ...S.once.filter((o) => trial.once[o.row] !== now.once[o.row]).map((o) => ({ do: 'once', row: o.row, count: trial.once[o.row] }))];
+  const compare = (label, before, after, reason) => { const d = after * toMain(trial.fx) - before * toMain(S.fx), same = Math.abs(d) < 1; return el('div', {}, el('div', { class: 'soft small' }, label), whyNumber(el('div', { class: `big num ${after < 0 ? 'minus' : ''}`, style: 'font-size:28px' }, usd(after)), label, reason), el('div', { class: 'soft small num' }, second(after)), el('span', { class: `delta num ${same ? 'soft' : d > 0 ? 'plus' : 'minus'}` }, same ? 'No change' : `${d > 0 ? '▲' : '▼'} ${shown(Math.abs(d))} ${d > 0 ? 'more' : 'less'}`)); };
+  function show(r) {
+    trying = trial.fx;
+    out.replaceChildren(compare(`Saved in ${S.year}`, base.saved, r.saved, whySaved(r)), compare(`Lowest cash${r.low.date ? `, ${when(r.low.date)}` : ''}`, base.low.cash, r.low.cash, r.low.date && whyCash(r, r.low.date)), compare(`Net worth, end of ${S.year}`, base.worthEnd, r.worthEnd, whyWorthEnd(r)),
+      ...(S.cards.length ? [el('div', {}, el('div', { class: 'soft small' }, 'No more card debt'), el('div', { class: 'big', style: 'font-size:28px' }, r.cardFree ? monthYear(r.cardFree) : `After ${S.year}`), el('span', { class: 'delta soft' }, r.cardFree === base.cardFree ? 'No change' : `It was ${base.cardFree ? monthYear(base.cardFree) : `after ${S.year}`}`))] : []));
+    chart.replaceChildren(monthBars(r.months));
+    const F = r.future ?? S.future, moved = !!r.future, view = (name, about, value, note) => ({ name, about, lines: caseLines(F, value), before: moved ? (span) => S.future.cases.normal.points.slice(0, span + 1).map((p) => ({ date: p.date, v: value(p) * toMain(S.fx) })) : null, note });
+    graph.replaceChildren(projection('plan', 'Where this plan takes you', {
+      have: view('Savings', 'Cash in the bank plus your investments, at the end of each month.', (p) => p.cash + p.invested, () => shortNote(F)),
+      cash: view('Cash', 'What stays in the bank, after moving to investments what is above your emergency savings.', (p) => p.cash, () => shortNote(F)),
+      worth: view('Net worth', 'What you have minus what you owe.', (p) => p.worth),
+    }));
+    trying = null;
+  }
+  let timer, asked = 0;
+  function changed() {
+    const list = actions(); save.disabled = reset.disabled = !list.length;
+    clearTimeout(timer); const mine = ++asked;
+    timer = setTimeout(async () => { try { const r = list.length ? await ask('try', list) : base; if (mine === asked) show(r); } catch (e) { if (mine === asked) toast(e.message); } }, 90);
+  }
+  function slider(label, key, min, max, step, format, note) {
+    const value = el('b', { class: 'num', style: 'font-size:20px' }), sub = el('span', { class: 'soft small num' });
+    const input = el('input', { type: 'range', min: String(Math.min(min, trial[key])), max: String(Math.max(max, trial[key])), step: String(step), 'aria-label': label });
+    const text = () => { value.textContent = format(trial[key]); sub.textContent = note(trial[key]); input.setAttribute('aria-valuetext', format(trial[key])); };
+    input.value = trial[key]; input.oninput = () => { trial[key] = Math.abs(Number(input.value) - now[key]) < step / 2 ? now[key] : Number(input.value); text(); changed(); };
+    text();
+    return el('div', { style: 'margin-bottom:20px' }, el('div', { style: 'display:flex;justify-content:space-between;align-items:baseline;gap:10px' }, el('span', {}, label), value), input, sub);
+  }
+  const inBase = (v, c) => (S.both && c === 'MXN' ? v / trial.fx : v);
+  /** From a third to double the number, in round steps. */
+  const span = (v) => { const step = niceStep(Math.max(v, 1) / 100); return [Math.floor(v / 3 / step) * step, Math.ceil(v * 2 / step) * step, step]; };
+  save.onclick = () => act(async () => { const list = actions(); for (const a of list) S = await ask('change', a); draw(); toast('Your plan is saved', list.length === 1 && list[0].name !== 'fx'); });
+  reset.onclick = () => draw();
+  show(base);
+  const later = S.upcoming.filter((u) => u.date >= S.today), first = later.slice(0, 12), listBox = el('div', {}, first.map((u) => payment(u)));
+  return [card('w5', el('h2', { style: 'margin-bottom:4px' }, 'What if…'), el('p', { class: 'soft', style: 'margin:0 0 20px' }, 'Move these and watch the year change. Nothing is saved until you say so.'),
+      slider('Living costs a month', 'living', ...span(S.living), (v) => own(v, S.livingCurrency), (v) => `${S.both ? `${other(v, S.livingCurrency)} a month, ` : ''}${usd(inBase(v, S.livingCurrency) * 12 / 365 * 7)} a week`), S.pay ? slider('Each paycheck', 'pay', ...span(S.pay), (v) => own(v, S.payCurrency), () => S.everyText.replace(/^./, (c) => c.toUpperCase())) : null, S.both ? slider('Pesos per dollar', 'fx', Math.floor(S.fx * .8), Math.ceil(S.fx * 1.25), .1, (v) => v.toFixed(2), () => 'If you save another rate, it stays until you change it.') : null,
+      S.once.length ? el('div', { style: 'margin-top:4px' }, S.once.map((o) => { const c = el('input', { type: 'checkbox', checked: o.count, onchange: () => { trial.once[o.row] = c.checked; changed(); } }); return el('label', { class: 'switch' }, c, el('span', { style: 'flex:1' }, o.name), el('span', { class: 'soft num' }, own(o.amount, o.currency))); })) : null,
+      el('div', { style: 'display:flex;gap:10px;margin-top:18px' }, save, reset)),
+    card('w7', el('h2', {}, 'Your year with these numbers'), out, el('div', { style: 'margin-top:26px' }, el('div', { class: 'key', style: 'margin-bottom:10px' }, el('span', {}, el('i', { style: 'background:var(--in)' }), 'Money in'), el('span', {}, el('i', { style: 'background:var(--out)' }), 'Money out')), chart)),
+    graph, changeCard(),
+    card('', el('h2', {}, 'Every payment ahead'), listBox, later.length > 12 ? el('button', { class: 'plain', style: 'margin-top:10px', onclick: (e) => { listBox.append(...later.slice(12).map((u) => payment(u))); e.target.remove(); } }, `Show the other ${later.length - 12}`) : null)];
+}
+
+// ---------- Debts
+function debts() {
+  const owe = (kind) => S.debts.filter((d) => d.kind === kind).reduce((n, d) => n + d.usd, 0), cards = owe('Card'), loans = owe('Loan'), free = S.results.cardFree;
+  const one = (d) => {
+    const paid = d.start > 0 ? Math.max(0, Math.min(1, 1 - d.owed / d.start)) : 1, thisYear = Number(S.today.slice(0, 4)), month = thisYear < S.year ? 0 : thisYear > S.year ? 12 : Number(S.today.slice(5, 7)) - 1;
+    const inputs = d.months.map((m, i) => { const input = el('input', { class: 'num', value: m.plan === 'all' ? 'all' : String(m.plan), 'aria-label': `${d.name}, ${when(S.results.months[i].month, { month: 'long' })}`, onchange: () => { const t = input.value.trim().toLowerCase(), v = t === 'all' ? 'all' : t === '' ? 0 : readNumber(t); if (v !== 'all' && !(v >= 0)) { input.value = m.plan; return toast('Type an amount, or the word all.'); } open.add(d.name); change({ do: 'plan', debt: d.name, month: i + 1, amount: v }, `${d.name}: ${when(S.results.months[i].month, { month: 'long' })} payment changed`); } }); return i >= month ? el('label', {}, when(S.results.months[i].month, { month: 'short' }), input) : null; });
+    return el('section', { class: 'card' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('div', {}, el('h3', {}, d.name), el('div', { class: 'soft small num' }, d.rate ? `${(d.rate * 100).toFixed(2).replace(/\.?0+$/, '')}% interest a year` : 'No interest')), el('div', { class: 'right num', style: 'text-align:right' }, whyNumber(el('div', { class: 'big', style: 'font-size:24px' }, d.owed < .5 ? 'Paid off' : own(d.owed, d.currency)), d.name, d.owed >= .5 && cardOf(d.name) && whyCard(cardOf(d.name), d)), d.owed < .5 ? null : el('div', { class: 'soft small' }, other(d.owed, d.currency)))),
+      el('div', { class: 'bar', style: 'margin:16px 0 8px', role: 'img', 'aria-label': `${Math.round(paid * 100)}% paid` }, el('i', { style: `width:${paid * 100}%` })), el('div', { class: 'small soft num' }, `${Math.round(paid * 100)}% paid since you started. `, /^\d{4}-/.test(d.free) ? `Gone in ${monthYear(d.free)}.` : d.free === String(S.year) ? `Gone in ${S.year}.` : /low/.test(d.free) ? 'The payment does not cover the interest.' : `Gone ${d.free.toLowerCase()}.`),
+      el('div', { style: 'display:flex;gap:10px;margin-top:14px' }, el('button', { class: 'plain', onclick: () => { const [label, amount] = field(`What you owe now${inWord(d.currency)}`, { ...amountInput(), placeholder: String(Math.round(d.owed * 100) / 100) }); popup(d.name, [label], 'Save balance', saveAnd(() => ({ do: 'owed', debt: d.name, amount: readNumber(amount.value) }), `${d.name} updated`)); } }, 'Update balance')),
+      month < 12 ? el('details', { open: open.has(d.name), ontoggle: (e) => (e.target.open ? open.add(d.name) : open.delete(d.name)) }, el('summary', {}, 'Change what you pay'), el('div', { class: 'soft small', style: 'margin-top:8px' }, `${S.both ? `In ${d.currency === 'MXN' ? 'pesos' : 'dollars'}, for` : 'For'} each month. Write all to pay it off.`), el('div', { class: 'months' }, inputs)) : null);
+  };
+  if (!S.debts.length) return [card('', el('h2', {}, 'You owe nothing'), el('p', { class: 'soft' }, 'If you have a card or a loan, add it to your plan.'), el('button', { class: 'main', onclick: () => editPlan() }, 'Change your plan'))];
+  const none = !S.debts.some((d) => d.kind === 'Loan');
+  return [card('w5 hero', el('h2', { style: 'margin-bottom:8px' }, 'Card debt'), whyNumber(el('div', { class: 'big num', style: 'font-size:46px' }, usd(cards)), 'Card debt', whyOwed('Card debt', S.debts.filter((d) => d.kind === 'Card'))), el('div', { class: 'soft num' }, second(cards)), el('div', { style: 'margin-top:14px;font-weight:650' }, !S.cards.length ? 'You have no cards in your plan' : cards < 1 ? 'You are free of card debt!' : whyNumber(el('span', {}, free ? `You could be free in ${monthYear(free)}` : `Not gone in ${S.year} on this plan`), 'No more card debt', whyFree(S.results)))),
+    card('w7', el('h2', {}, 'Everything you owe'), el('div', { class: 'tiles' }, tile('Cards', cards, null, whyOwed('Cards', S.debts.filter((d) => d.kind === 'Card'))), tile('Loans', loans, null, whyOwed('Loans', S.debts.filter((d) => d.kind === 'Loan'))), tile('Together', cards + loans, null, whyOwed('Together', S.debts))), el('p', { class: 'soft', style: 'margin-bottom:0' }, 'When a statement arrives, press Update balance on that debt. Your plan adjusts by itself.'), S.cards.length && cards >= 1 ? el('div', { style: 'margin-top:14px' }, el('button', { class: 'plain', onclick: () => change({ do: 'replan' }, 'Your card payments are planned again') }, 'Plan my card payments again'), said('It pays the least on every card, and what your bank can spare to the one with the highest interest.')) : null),
+    projection('debts', 'How your debt goes down', {
+      ...(S.cards.length ? { cards: { name: 'Cards', about: 'What you owe on all your cards at the end of each month.', lines: caseLines(S.future, (p) => p.cards), note: () => [`Free of card debt. ${eachSays((k) => (S.future.cases[k].cardFree ? monthYear(S.future.cases[k].cardFree) : 'not in five years'))}`, shortNote(S.future)] } } : {}),
+      ...(none ? {} : { loans: { name: 'Loans', about: 'What you owe on your loans.', lines: caseLines(S.future, (p) => p.loans), note: () => (S.both ? 'The payments are fixed, so the lines differ only by the exchange rate.' : 'The payments are fixed.') } }),
+      ...(S.cards.length && !none ? { all: { name: 'Everything', about: 'Cards and loans together.', lines: caseLines(S.future, (p) => p.cards + p.loans) } } : {}),
+    }),
+    el('div', { class: 'debts' }, S.debts.map(one))];
+}
+const open = new Set();
+
+// ---------- Goals
+function goals() {
+  const R = S.results, have = S.assets.reduce((n, a) => n + a.usd, 0), owe = have - R.worth, r = S.goals.retire;
+  const progress = (share, label) => el('div', { class: 'bar', style: 'margin:10px 0 6px', role: 'img', 'aria-label': `${label}: ${Math.round(share * 100)}%` }, el('i', { style: `width:${Math.max(0, Math.min(1, share)) * 100}%` }));
+  const goalDialog = (g) => {
+    const [a, name] = field('Goal', { required: true, maxLength: 80, value: g?.name ?? '', placeholder: 'Trip to Japan' }), [b, target] = field('How much', amountInput(g?.target)), [c, saved] = field('Saved so far', { ...amountInput(g?.saved ?? 0) }), [d, by] = field('By when (optional)', { type: 'date', value: g?.by ?? '' });
+    let currency = g?.currency ?? S.main;
+    popup(g ? 'Change goal' : 'New goal', [a, el('div', { class: 'fields' }, b, c), currencyPick(currency, (x) => { currency = x; }), d, g ? el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'dropGoal', row: g.row }, 'Goal removed'); } }, 'Remove this goal') : null], 'Save goal',
+      saveAnd(() => ({ do: 'goal', row: g?.row ?? null, name: name.value, target: readNumber(target.value), saved: readNumber(saved.value || 0), currency, by: by.value || null }), 'Goal saved'));
+  };
+  const m = toMain(), mine = Math.round(r.monthly * m * 100) / 100;
+  const retireDialog = () => {
+    const [ageLabel, age] = field('Your age', amountInput(r.age || '')), [atLabel, at] = field('Retire at', amountInput(r.at || 65)), [monthlyLabel, monthly] = field(`Monthly costs then${inWord(S.main)}`, { ...amountInput(mine || ''), placeholder: String(Math.round(S.living)) });
+    popup('Retirement', [el('div', { class: 'fields' }, ageLabel, atLabel), monthlyLabel, said('In today’s money. Think of what you spend now, without the debts that will be gone.')], 'Save', saveAnd(() => ({ do: 'retire', age: readNumber(age.value), retireAt: readNumber(at.value), monthly: readNumber(monthly.value) / m }), 'Retirement goal updated'));
+  };
+  const F = S.future, fund = F.target, cash = R.start, tiles = (value, note) => el('div', { class: 'three' }, eachCase((k, name, color) => el('div', { style: `--c:${color}` }, el('span', { class: 'soft small' }, name), el('b', { class: 'num' }, value(F.cases[k])), el('span', { class: 'soft small num' }, note(F.cases[k])))));
+  const whyFund = () => [lines([...F.costs.map((c) => [c.what, c.usd]), ['A month of costs', F.costs.reduce((n, c) => n + c.usd, 0), '', true], F.wishes.cost !== null && ['The amount you typed', F.cost], [`× ${times(F.wishes.months, 'month')}`, fund, '', true]]), said('Card payments are not included.')];
+  const fundDialog = () => {
+    const sum = F.costs.reduce((n, c) => n + c.usd, 0), [a, months] = field('How many months', amountInput(F.wishes.months)), [b, cost] = field(`Costs a month${inWord(S.main)}`, { ...amountInput(F.wishes.cost === null ? '' : Math.round(F.wishes.cost * m * 100) / 100), required: false, placeholder: String(Math.round(sum * m)) });
+    popup('Emergency savings', [el('div', { class: 'fields' }, a, b), said(`Leave the costs empty to use your plan: ${usd(sum)}, with rent, insurance, loans and living costs, and no card payments.`)], 'Save goal', saveAnd(() => ({ do: 'future', months: readNumber(months.value), cost: cost.value.trim() ? readNumber(cost.value) / m : null }), 'Goal saved'));
+  };
+  const investDialog = () => { const [a, most] = field(`The most you want to invest a month${inWord(S.main)}`, { ...amountInput(F.wishes.invest === null ? '' : Math.round(F.wishes.invest * m * 100) / 100), required: false, placeholder: 'Everything that is left' }); popup('Investing', [a, said('Leave it empty to see everything your plan leaves. Money you do not invest stays in the bank.')], 'Save', saveAnd(() => ({ do: 'future', invest: most.value.trim() ? readNumber(most.value) / m : null }), 'Saved')); };
+  /** What there is to invest starts when the savings are full. */
+  const N = F.cases.normal, W = F.cases.worst, after = (c) => c.fund && c.regular * m >= (S.main === 'MXN' ? 500 : 25);
+  const answer = after(N) ? `Yes, once your emergency savings are full. In the normal case that is ${monthYear(N.fund)}, and then about ${usd(N.regular)} is left in a regular month. Until then, everything left goes to the cards with interest and to your savings.` : 'Not in the next five years with these numbers. All the money is needed for bills, cards and your emergency savings.';
+  /** Where the money of the rest of the year goes, in each case. */
+  const yearTable = () => { const rows = [['In the bank now', () => R.start], ['Paychecks', (y) => y.income], ['Other income', (y) => y.extra], ['Rent and other bills', (y) => -y.bills], ['Living costs', (y) => -y.living], ['Loans', (y) => -y.loans], ['Card payments', (y) => -y.cards], ['Left', (y) => y.cash + y.invested, true], ['Of that, in the bank', (y) => y.cash], ['Of that, invested', (y) => y.invested]].filter(([, value, bold]) => bold || eachCase((k) => value(F.cases[k].year)).some((v) => Math.abs(v) >= .5));
+    sheet(`Your money until the end of ${S.year}`, el('div', { class: 'scroll' }, el('table', { class: 'num', style: 'margin:0' }, el('thead', {}, el('tr', {}, el('th', {}), eachCase((_, name) => el('th', { scope: 'col' }, name)))), el('tbody', {}, rows.map(([name, value, bold]) => el('tr', { style: bold ? 'font-weight:700' : '' }, el('td', { style: 'white-space:normal' }, name), eachCase((k) => el('td', {}, usd(value(F.cases[k].year))))))))), said('The money already going to your retirement accounts comes out of your pay before this, so it is not here.')); };
+  const already = N.points[0].invested;
+  const real = S.goals.own.filter((g) => !g.name.startsWith('Example:'));
+  return [card('w5 hero', el('h2', { style: 'margin-bottom:8px' }, 'Net worth today'), whyNumber(el('div', { class: 'big num', style: 'font-size:46px' }, usd(R.worth)), 'Net worth today', whyWorth), el('div', { class: 'soft num' }, second(R.worth)), el('div', { style: 'margin-top:14px;font-weight:650' }, whyNumber(el('span', {}, `${usd(R.worthEnd)} at the end of ${S.year}, if you follow the plan`), `Net worth, end of ${S.year}`, whyWorthEnd(R))), el('div', { class: 'soft small num', style: 'margin-top:10px' }, `You have ${usd(have)} and owe ${usd(owe)}.`)),
+    card('w7', el('h2', {}, 'What you have'), S.assets.map((a) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { style: 'font-weight:600' }, a.name), a.row > 5 && a.note ? el('div', { class: 'soft small' }, a.note) : null), el('div', { class: 'right num' }, el('div', { style: 'font-weight:650' }, own(a.amount, a.currency)), el('div', { class: 'soft small' }, other(a.amount, a.currency))), el('button', { class: 'plain', 'aria-label': `Update ${a.name}`, onclick: () => { if (a.row === 5) return balanceDialog(); const [label, amount] = field(`What it is worth now${inWord(a.currency)}`, { ...amountInput(), placeholder: String(a.amount) }); popup(a.name, [label], 'Save', saveAnd(() => ({ do: 'asset', row: a.row, amount: readNumber(amount.value) }), `${a.name} updated`)); } }, 'Update'))), el('button', { class: 'link', style: 'margin-top:10px', onclick: () => editPlan() }, 'Add savings, investments or something you own')),
+    card('w6', el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('h2', {}, `${F.wishes.months} months of costs in savings`), el('button', { class: 'link', style: 'padding:0', onclick: fundDialog }, 'Change')), whyNumber(el('div', { class: 'big num' }, usd(fund)), 'Emergency savings', whyFund), progress(fund ? cash / fund : 1, 'Emergency savings'), el('p', { class: 'soft small num', style: 'margin:0 0 14px' }, `You have ${usd(cash)} in the bank. This is when it would be full:`), tiles((c) => (c.fund ? when(c.fund, { month: 'short', year: 'numeric' }) : 'Not in 5 years'), (c) => (c.fund ? `${times(Math.max(1, c.points.findIndex((p) => p.date === c.fund)), 'month')} from now` : 'with these numbers'))),
+    card('w6', el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('h2', {}, 'Can you invest more?'), el('button', { class: 'link', style: 'padding:0', onclick: investDialog }, 'Change')), el('p', { class: 'num', style: 'margin:0 0 6px' }, answer), el('p', { class: 'soft small num', style: 'margin:0 0 14px' }, `${already < .5 ? 'You have no investments in your plan yet' : `You already have ${usd(already)} invested`}${r.goingIn ? `, and ${usd(r.goingIn)} a month goes to retirement from your pay` : ''}.${F.wishes.invest !== null ? ` You chose at most ${usd(F.wishes.invest)} a month.` : ''}`),
+      tiles((c) => (after(c) ? usd(c.regular) : 'No room'), (c) => (after(c) ? `left in a regular month, after ${when(c.fund, { month: 'short', year: 'numeric' })}` : 'in five years')),
+      N.sooner ? el('p', { class: 'small num', style: 'margin:12px 0 0' }, `You could start sooner, at the end of ${monthYear(N.sooner.date)} with up to ${usd(N.sooner.usd)} a month, but only by counting on later money to fill your savings. If it does not come, your savings fall behind.`) : null,
+      el('button', { type: 'button', class: 'link', style: 'margin-top:8px', onclick: yearTable }, `See where your money goes in ${S.year}`)),
+    projection('goals', 'Your goals, month by month', {
+      cash: { name: 'Emergency savings', about: 'Cash in the bank at the end of each month. Once it is full, what is above it goes to investments.', target: fund * m, targetName: `${F.wishes.months} months of costs`, lines: caseLines(F, (p) => p.cash), note: () => shortNote(F) },
+      invested: { name: 'Investments', about: 'Your retirement accounts and shares, plus what is left each month once your emergency savings are full.', lines: caseLines(F, (p) => p.invested), note: () => 'It counts investing everything that is left, income that comes once included. To see less, press Change in Can you invest more.' },
+      worth: { name: 'Net worth', about: 'What you have minus what you owe.', lines: caseLines(F, (p) => p.worth) },
+      ...(r.age && r.need && r.at > r.age ? { retire: { name: 'Retirement', years: true, about: 'Your retirement accounts each year, in today’s money, with only what goes in now.', target: F.need * m, targetName: 'What you need', lines: () => Object.fromEntries(eachCase((k) => [k, F.cases[k].savings.map((x) => ({ age: x.age, v: x.usd * m }))])), note: () => (r.add >= 1 ? `To reach it in the normal case, add ${usd(r.add)} a month.${after(N) && N.regular >= r.add ? ` Your plan leaves enough for that after ${monthYear(N.fund)}.` : ''}` : null) } } : {}),
+    }),
+    r.age && r.need ? card('w6', el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('h2', {}, `Retire at ${r.at}`), el('button', { class: 'link', style: 'padding:0', onclick: retireDialog }, 'Change')), el('p', { class: 'num', style: 'margin:0' }, el('button', { type: 'button', class: 'link', style: 'float:right;padding:0', onclick: () => sheet(`Retire at ${r.at}`, ...whyRetire(r)) }, 'Why this number?'), r.add < 1 ? 'You are on track.' : el('span', {}, 'Add ', el('b', {}, `${usd(r.add)} a month`), `${S.both ? ` (${second(r.add)})` : ''} to get there.`)), progress(r.reach / r.need, 'On track for'), el('p', { class: 'soft small num', style: 'margin:0' }, `At ${usd(r.goingIn)} a month you would reach ${usd(r.reach)} of the ${usd(r.need)} you need, in today’s money. It is a guide, not a promise. It does not count a pension or Social Security.`))
+      : card('w6', el('h2', {}, 'Retirement'), el('p', { class: 'soft' }, 'Say how old you are and what you would spend, and see what to save each month.'), el('button', { class: 'main', onclick: retireDialog }, 'Set it up')),
+    !S.debts.length ? null : card('w6', el('h2', {}, 'On the way'), S.goals.main.filter((g) => !/^Three months/.test(g.name) && g.target >= .5).map((g) => { const share = g.target > 0 ? g.have / g.target : 1; return el('div', { style: 'margin-bottom:18px' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('b', {}, g.name), el('span', { class: 'soft num', style: 'white-space:nowrap' }, share >= 1 ? 'Done!' : /^\d{4}-/.test(g.when) ? when(g.when, { month: 'short', year: 'numeric' }) : g.when)), progress(share, g.name), el('div', { class: 'soft small num' }, `${usd(g.have)} of ${usd(g.target)}`)); })),
+    card('', el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px' }, el('h2', { style: 'margin:0' }, 'Your own goals'), el('button', { class: 'main', style: 'padding:10px 18px', onclick: () => goalDialog() }, 'Add a goal')),
+      real.length ? el('div', { class: 'tiles' }, real.map((g) => el('div', { style: 'background:var(--fill);border-radius:18px;padding:18px' }, el('div', { style: 'display:flex;justify-content:space-between;gap:10px' }, el('b', {}, g.name), el('button', { class: 'link', style: 'padding:0', onclick: () => goalDialog(g) }, 'Change')), el('div', { class: 'bar', style: 'margin:12px 0 8px;background:var(--card)', role: 'img', 'aria-label': `${Math.round(g.saved / g.target * 100)}% saved` }, el('i', { style: `width:${Math.min(1, g.saved / g.target) * 100}%` })), el('div', { class: 'small num' }, `${own(g.saved, g.currency)} of ${own(g.target, g.currency)}`), g.by ? el('div', { class: 'soft small num' }, `${own(g.each, g.currency)} each paycheck until ${when(g.by, { month: 'short', day: 'numeric', year: 'numeric' })}`) : null))) : el('p', { class: 'soft', style: 'margin:0' }, 'A trip, a gift, a new laptop. Add one, and see what to save from each paycheck.'))];
+}
+
+// ---------- History
+let find = '', month = null, everything = false;
+function history() {
+  const all = S.entries.filter((e) => e.date), monthsSeen = [...new Set(all.map((e) => e.date.slice(0, 7)))].sort().reverse();
+  if (!month || (month !== 'all' && !monthsSeen.includes(month))) month = monthsSeen[0] ?? 'all';
+  const list = el('div'), bars = el('div'), totals = el('div', { class: 'tiles', style: 'margin-bottom:24px' });
+  const [searchLabel, search] = field('Find', { type: 'search', value: find, placeholder: 'Coffee, rent, 12.50…', oninput: () => { find = search.value; show(); } });
+  const [monthLabel, pick] = field('Month', { onchange: () => { month = pick.value; show(); } }, ['all', ...monthsSeen].map((m) => el('option', { value: m, selected: m === month }, m === 'all' ? 'All months' : monthYear(`${m}-01`))));
+  const moved = el('input', { type: 'checkbox', checked: everything, onchange: () => { everything = moved.checked; show(); } });
+  function show(limit = 80) {
+    const words = find.toLowerCase().trim(), inMonth = all.filter((e) => month === 'all' || e.date.startsWith(month));
+    const rows = inMonth.filter((e) => (everything || e.type !== 'Not counted') && (!words || `${e.what} ${e.category} ${e.account} ${e.amount.toFixed(2)}`.toLowerCase().includes(words))).sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
+    const sum = (t) => inMonth.filter((e) => e.type === t).reduce((n, e) => n + e.usd, 0), income = sum('Income'), out = sum('Spending') + sum('Loan payment') - sum('Money back');
+    const byCategory = (label, ...types) => () => { const sums = new Map(); for (const e of inMonth) if (types.includes(e.type)) { const s = sums.get(e.category) ?? [0, 0]; sums.set(e.category, [s[0] + (e.type === 'Money back' ? -1 : 1) * e.usd, s[1] + 1]); } return [lines([...[...sums].sort((a, b) => b[1][0] - a[1][0]).map(([c, [v, k]]) => [c, v, times(k, 'entry', 'entries')]), [label, [...sums.values()].reduce((n, [v]) => n + v, 0), '', true]])]; };
+    totals.replaceChildren(tile('Income', income, null, byCategory('Income', 'Income')), tile('Money out', out, null, byCategory('Money out', 'Spending', 'Loan payment', 'Money back')), tile('Left', income - out, null, () => [lines([['Income', income], ['Money out', -out], ['Left', income - out, '', true]])]));
+    const by = new Map(); for (const e of inMonth) { const s = { Spending: 1, 'Loan payment': 1, 'Money back': -1 }[e.type]; if (s) by.set(e.category, (by.get(e.category) ?? 0) + s * e.usd); }
+    const top = [...by].filter(([, v]) => v >= .5).sort((a, b) => b[1] - a[1]), max = top[0]?.[1] ?? 1;
+    bars.replaceChildren(...(top.length ? top.map(([c, v]) => el('div', { style: 'margin-bottom:13px' }, el('div', { class: 'num', style: 'display:flex;justify-content:space-between;gap:10px;font-size:15px' }, el('span', {}, `${icons[c] ?? '•'} ${c}`), el('b', {}, usd(v))), el('div', { class: 'bar', style: 'height:8px;margin-top:5px', 'aria-hidden': 'true' }, el('i', { style: `width:${v / max * 100}%;background:var(--out)` })))) : [el('p', { class: 'soft' }, 'Nothing here yet.')]));
+    list.replaceChildren(...rows.slice(0, limit).map((e) => el('div', { class: 'row' }, el('div', { class: 'date num' }, el('span', {}, when(e.date, { month: 'short' })), el('b', {}, when(e.date, { day: 'numeric' }))), el('div', { class: 'grow' }, el('div', { style: 'font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, e.what), el('div', { class: 'soft small' }, [e.category, e.account, e.from === 'You, on the statement' || e.from === 'Statement and you' ? 'typed, and on the statement' : ''].filter(Boolean).join(' · '))), el('div', { class: 'right num' }, el('div', { class: e.type === 'Income' || e.type === 'Money back' ? 'plus' : '', style: 'font-weight:650' }, `${e.type === 'Income' || e.type === 'Money back' ? '+' : ''}${own(e.amount, e.currency, true)}`), el('div', { class: 'soft small' }, e.type === 'Not counted' ? 'Not counted' : other(e.amount, e.currency))), el('button', { class: 'plain', 'aria-label': `Change ${e.what}`, onclick: () => editDialog(e) }, 'Change'))), rows.length > limit ? el('button', { class: 'plain', style: 'margin-top:12px', onclick: () => show(limit + 200) }, `Show more, ${rows.length - limit} left`) : '', rows.length ? '' : el('p', { class: 'soft' }, 'Nothing matches.'));
+  }
+  show();
+  return [standsOut(), card('w8', totals, el('div', { class: 'fields' }, searchLabel, monthLabel), el('label', { class: 'switch', style: 'border:0' }, moved, el('span', {}, 'Also show card payments and transfers')), list), card('w4', el('h2', {}, 'Where it went'), bars, S.hasReport ? el('p', { class: 'small', style: 'margin:18px 0 0' }, el('a', { href: '/report', target: '_blank', style: 'color:var(--accent);font-weight:650' }, 'Open the weekly report')) : null)];
+}
+function editDialog(e) {
+  const [a, what] = field('What for', { required: true, value: e.what }), [b, amount] = field(`Amount${inWord(e.currency)}`, amountInput(e.amount)), [c, date] = field('Date', { type: 'date', required: true, value: e.date });
+  const [d, type] = field('Type', {}, ['Income', 'Spending', 'Money back', 'Loan payment', 'Not counted'].map((t) => el('option', { selected: t === e.type }, t))), [f, category] = field('Category', {}, [...new Set([e.category, ...S.categories])].map((t) => el('option', { selected: t === e.category }, t)));
+  popup('Change entry', [a, el('div', { class: 'fields' }, b, c), el('div', { class: 'fields' }, d, f), el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'delete', row: e.row }, 'Entry removed'); } }, 'Remove this entry'), e.from === 'You, on the statement' ? el('div', { class: 'soft small' }, 'This was joined to a statement line with the same amount. ', el('button', { type: 'button', class: 'link', onclick: () => { $('#dialog').close(); act(async () => { S = await ask('change', { do: 'unmatch', row: e.row }); draw(); toast('Both count now'); }); } }, 'They are two different ones')) : null].filter(Boolean), 'Save',
+    saveAnd(() => ({ do: 'edit', row: e.row, what: what.value, amount: readNumber(amount.value), currency: e.currency, date: date.value, type: type.value, category: category.value }), 'Entry changed'));
+}
+
+/** What a person may want to know about their last months. */
+function standsOut() {
+  const real = S.entries.filter((e) => e.date && e.type !== 'Not counted'), seen = [...new Set(real.map((e) => e.date.slice(0, 7)))].sort(), done = seen.filter((m) => m < S.today.slice(0, 7)).slice(-3), out = [];
+  if (!real.length) return null;
+  const spent = (list) => list.reduce((n, e) => n + (e.type === 'Money back' ? -1 : e.type === 'Income' ? 0 : 1) * e.usd, 0), months = done.length ? done : seen.slice(-1), recent = real.filter((e) => months.includes(e.date.slice(0, 7))), over = times(months.length, 'month');
+  const fees = spent(recent.filter((e) => e.category === 'Bank fees and interest'));
+  if (fees * toMain() >= 1) out.push([`${usd(fees)} went to interest and bank fees in ${over}`, 'Paying cards in full, or the one with the highest interest first, brings this down. Debts shows the plan.']);
+  const subs = new Map(); for (const e of recent.filter((e) => e.category === 'Subscriptions' && e.type === 'Spending')) subs.set(e.what, e.usd);
+  if (subs.size) out.push([`${times(subs.size, 'subscription')}, about ${usd([...subs.values()].reduce((a, b) => a + b, 0))} a month`, `${[...subs.keys()].slice(0, 6).join(', ')}. Cancel the ones you do not use.`]);
+  // The first month in the statements is often not complete, and bills have their own plan.
+  const whole = done.filter((m) => m !== seen[0]), daily = [...new Set(real.filter((e) => e.limit).map((e) => e.category))];
+  if (whole.length > 1) {
+    const last = whole.at(-1), before = whole.slice(0, -1), grew = daily.map((c) => { const of = (m) => spent(real.filter((e) => e.category === c && e.date.startsWith(m))), usual = before.reduce((n, m) => n + of(m), 0) / before.length; return { c, now: of(last), usual }; }).filter((x) => x.usual > 0 && x.now > x.usual * 1.3 && (x.now - x.usual) * toMain() >= (S.main === 'MXN' ? 500 : 40)).sort((a, b) => b.now - b.usual - a.now + a.usual)[0];
+    if (grew) out.push([`${grew.c} went up in ${when(`${last}-01`, { month: 'long' })}`, `${usd(grew.now)}, and ${usd(grew.usual)} in a normal month before that.`]);
+  }
+  const vague = recent.filter((e) => e.type === 'Spending' && e.category === 'Other'), share = spent(vague) / Math.max(1, spent(recent));
+  if (share > .1) out.push([`${times(vague.length, 'purchase')} without a clear category`, 'Press Change on them, so that you see where the money goes.']);
+  return out.length ? card('', el('h2', { style: 'margin-bottom:6px' }, 'What stands out'), el('div', { class: 'tiles', style: 'grid-template-columns:repeat(auto-fit,minmax(230px,1fr))' }, out.map(([title, text]) => el('div', {}, el('div', { class: 'num', style: 'font-weight:650' }, title), said(text))))) : null;
+}
+
+// ---------- upload
+let uploading = false;
+const TYPES = '.pdf,.csv,.xlsx,.ofx,.qfx,.qbo,.txt,.tsv';
+/** A place to drop files. */
+function dropBox(use, id, text, extra) {
+  const files = el('input', { type: 'file', accept: TYPES, multiple: true, hidden: true, onchange: () => { const list = [...files.files]; files.value = ''; use(list); } });
+  const box = el('div', { class: 'drop' }, el('div', { style: 'font-weight:650' }, 'Drop your files here'), el('div', { class: 'soft small', style: 'margin:4px auto 14px;max-width:460px' }, text), el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap' }, el('button', { type: 'button', class: 'main', id, onclick: () => files.click() }, 'Choose files'), extra), files, el('div', { class: 'soft small', style: 'margin-top:12px' }, 'PDF, CSV, Excel, OFX, QFX or QBO'));
+  box.ondragover = (e) => { e.preventDefault(); box.classList.add('over'); }; box.ondragleave = () => box.classList.remove('over');
+  box.ondrop = (e) => { e.preventDefault(); box.classList.remove('over'); if (e.dataTransfer.files.length) use([...e.dataTransfer.files]); };
+  return box;
+}
+const folderName = (folder) => { const [year, month] = folder.split('/'); return `${year} / ${month}`; };
+function filedRow(name, r) {
+  const bad = r.state === 'problem', what = bad ? r.problem : r.state === 'again' ? `You uploaded this one before. It is in ${folderName(r.folder)}.` : r.state === 'skipped' ? 'Skipped. Upload it again when you know whose it is.' : [`In ${folderName(r.folder)}`, r.accounts.map(shortName).join(', '), times(r.count, 'transaction'), r.balance === 'ok' ? 'the balance matches' : r.balance === 'off' ? `the amounts are ${Math.abs(r.offBy).toFixed(2)} away from its balance, so a line may be missing` : ''].filter(Boolean).join(' · ');
+  return el('div', { class: 'row', style: 'padding:9px 0' }, el('span', { 'aria-hidden': 'true', class: bad ? 'minus' : 'plus', style: 'font-weight:700;width:20px;text-align:center' }, bad ? '!' : r.state === 'filed' ? '✓' : '–'), el('div', { class: 'grow' }, el('div', { style: 'font-weight:600;overflow-wrap:anywhere' }, name), el('div', { class: `small ${bad || r.balance === 'off' ? 'minus' : 'soft'}` }, what)));
+}
+/** Sends files one by one. When a bank is not known, it asks before the next one, so other files of the same account need no question. */
+async function uploadAll(list, box) {
+  const results = [];
+  uploading = true;
+  try {
+    for (const f of list) {
+      const wait = said(`Reading ${f.name}…`); box.append(wait);
+      let r;
+      try { r = await ask('upload', f, { 'x-file': encodeURIComponent(f.name) }); if (r.state === 'ask') r = await whose(r); } catch (e) { r = { state: 'problem', problem: e.message.replace(`${f.name}: `, '') }; }
+      wait.replaceWith(filedRow(f.name, r)); results.push({ name: f.name, ...r });
+    }
+  } finally { uploading = false; }
+  return results;
+}
+function whose(r) {
+  return new Promise((done) => {
+    const g = r.guess, countries = S.needsSetup ? S.who.countries : S.countries, d = $('#dialog'); let result = { state: 'skipped' };
+    const [a, bank] = field('Bank', { required: true, maxLength: 40, value: g.bank ?? '', placeholder: 'The name of the bank' }), [b, last4] = field('Last four digits', { inputMode: 'numeric', maxLength: 4, value: g.last4 ?? '', placeholder: '1234' });
+    const pick = { type: g.type ?? 'checking', country: countries === 'both' ? g.country ?? 'US' : countries }, [c, money] = field('It is in', {}, [['USD', 'Dollars'], ['MXN', 'Pesos']].map(([v, t]) => el('option', { value: v, selected: v === (g.currency ?? (pick.country === 'MX' ? 'MXN' : 'USD')) }, t)));
+    if (countries !== 'both') money.value = countries === 'MX' ? 'MXN' : 'USD';
+    popup('Whose statement is this?', [el('div', { style: 'overflow-wrap:anywhere;font-weight:600' }, r.name), said('The app does not know this bank yet. Tell it once, and it remembers.'), el('div', { class: 'fields' }, a, b), segment([['checking', 'Checking'], ['savings', 'Savings'], ['credit', 'Credit card']], pick.type, (x) => { pick.type = x; }, 'Kind of account'), el('div', { class: 'fields' }, countries === 'both' ? segment([['US', 'United States'], ['MX', 'Mexico']], pick.country, (x) => { pick.country = x; money.value = x === 'MX' ? 'MXN' : 'USD'; }, 'Country') : null, countries === 'both' ? c : null)], 'Save', async () => { result = await ask('whose', { id: r.id, answer: { ...pick, bank: bank.value, last4: last4.value, currency: money.value } }); }, 'Skip this file');
+    d.addEventListener('close', () => done(result), { once: true });
+  });
+}
+
+// ---------- first time
+const W = { step: null, draft: null };
+const go = (step) => { W.step = step; draw(); scrollTo(0, 0); };
+function setupPage() {
+  W.step ??= S.started ? 1 : 0;
+  const names = ['About you', 'Your statements', 'Check your plan'];
+  return [el('div', { class: 'steps', role: 'list' }, names.map((n, i) => el(i === W.step ? 'b' : 'span', { role: 'listitem', 'aria-current': i === W.step ? 'step' : null }, el('i', {}, i < W.step ? '✓' : String(i + 1)), n))), ...[aboutYou, yourStatements, checkPlan][W.step]()];
+}
+function aboutYou() {
+  const w = { ...S.who }, main = el('div'), [a, name] = field('What should the app call you?', { maxLength: 40, value: w.name, autocomplete: 'given-name', placeholder: 'Your first name' }), [b, owner] = field('Your full name, as your bank prints it (optional)', { maxLength: 80, value: w.owner, autocomplete: 'name' });
+  const show = () => main.replaceChildren(w.countries === 'both' ? el('div', {}, el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Which one do you think in?'), segment([['USD', 'Dollars'], ['MXN', 'Pesos']], w.main, (x) => { w.main = x; }, 'Main currency')) : '');
+  show();
+  const form = el('form', { style: 'display:grid;gap:20px;max-width:520px', onsubmit: (e) => { e.preventDefault(); act(async () => { S = await ask('who', { ...w, name: name.value, owner: owner.value }); go(1); }); } }, a,
+    el('div', {}, el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Where do you have bank accounts?'), segment([['US', 'United States'], ['MX', 'Mexico'], ['both', 'Both']], w.countries, (x) => { w.countries = x; show(); }, 'Countries')), main, b, said('With your full name, transfers between your own accounts are not counted as spending.'), el('div', {}, el('button', { class: 'main' }, 'Next')));
+  return [card('w7', el('h2', { style: 'font-size:24px;margin-bottom:8px' }, 'Upload your statements, get your plan'), el('p', { class: 'soft', style: 'margin:0 0 24px' }, 'The app files each statement in its month, works out your pay, bills and spending, and makes a plan for your year.'), form),
+    card('w5 hero', el('h2', { style: 'margin-bottom:8px' }, 'It stays on your computer'), el('div', { class: 'soft', style: 'max-width:330px' }, 'Your statements and your plan are files in one folder here. The app does not send them anywhere, and it never asks for a bank password.'))];
+}
+function yourStatements() {
+  const list = el('div', { role: 'status', style: 'margin-top:14px' }), next = el('button', { class: 'main', onclick: () => build() }, 'Build my plan'), status = el('div', { class: 'soft small', role: 'status' });
+  list.append(...S.filed.map((f) => el('div', { class: 'row', style: 'padding:9px 0' }, el('span', { class: 'plus', 'aria-hidden': 'true', style: 'font-weight:700;width:20px;text-align:center' }, '✓'), el('div', { class: 'grow' }, el('div', { style: 'font-weight:600;overflow-wrap:anywhere' }, f.name), said(`In ${folderName(f.folder)}`)))));
+  const use = async (files) => { if (uploading) return; next.disabled = true; await uploadAll(files, list); S = await ask('state'); next.disabled = false; tell(); };
+  const tell = () => { status.textContent = S.filed.length ? `${times(S.filed.length, 'file')} ready.` : 'You can also go on without files and type the numbers.'; next.textContent = S.filed.length ? 'Build my plan' : 'Go on without files'; };
+  const build = () => { next.disabled = true; status.textContent = 'Reading your statements…'; act(async () => { const r = await ask('draft'); W.draft = r.draft; W.problems = r.problems; go(2); }).then(() => { next.disabled = false; tell(); }); };
+  tell();
+  return [card('w8', el('h2', { style: 'margin-bottom:4px' }, 'Upload your statements'), el('p', { class: 'soft', style: 'margin:0 0 18px' }, 'Bank accounts and credit cards. The last three months of each one give the best plan, and one month is enough to start.'), dropBox(use, 'pdfs', 'You do not have to sort them. Each one goes to the folder of its month.'), list, el('div', { style: 'display:flex;gap:16px;align-items:center;margin-top:20px;flex-wrap:wrap' }, next, el('button', { class: 'plain', onclick: () => go(0) }, 'Back'), status)),
+    card('w4', el('h2', {}, 'Where to find them'), el('p', { class: 'soft small' }, 'In your bank’s website, look for Statements or Documents. Download the PDF of each month.'), el('p', { class: 'soft small' }, 'If the app cannot read a PDF, look for Download or Export activity in the same place, and choose CSV, OFX or QFX (Quicken).'), el('p', { class: 'soft small', style: 'margin-bottom:0' }, 'PDFs of Chase, Banamex, BBVA Mexico, American Express Mexico and Infonavit are recognized by themselves. For any other bank, the app asks once whose it is.'))];
+}
+function checkPlan() {
+  const form = planForm(W.draft, W.draft.notes, { first: true });
+  const problems = W.problems?.length ? card('', el('h2', {}, 'Some files need a look'), W.problems.map((p) => el('div', { class: 'note small', style: 'margin-top:8px' }, p))) : null;
+  return [problems, card('', el('h2', { style: 'margin-bottom:4px' }, 'Is this right?'), el('p', { class: 'soft', style: 'margin:0' }, W.draft.accounts.length ? 'This comes from your statements. Correct what is wrong, and type what is missing. You can change it later.' : 'Type your numbers. You can change them later.')), ...form.sections, form.end('Make my plan', async () => { const r = await ask('create', form.value()); S = r.state; W.step = null; W.draft = null; page = 'today'; draw(); scrollTo(0, 0); toast(r.added ? `Your plan is ready, with ${r.added} transactions` : 'Your plan is ready'); }, () => { W.draft = form.value(); go(1); })];
+}
+
+// ---------- the plan as a form
+const EVERY = [['week', 'Every week'], ['2weeks', 'Every two weeks'], ['twice', 'Twice a month'], ['month', 'Once a month']];
+function planForm(input, notes = {}, { first = false, cash = first, locked = new Set() } = {}) {
+  const p = structuredClone(input), two = p.countries === 'both';
+  const text = (o, k, label, props = {}) => field(label, { value: o[k] ?? '', maxLength: 80, ...props, oninput: (e) => { o[k] = e.target.value; } })[0];
+  const number = (o, k, label, { optional, ...props } = {}) => { const [l, i] = field(label, { inputMode: 'decimal', autocomplete: 'off', value: o[k] ?? '', placeholder: o[k] === null && !optional ? 'Type this' : '0', class: o[k] === null && !optional ? 'missing num' : 'num', ...props, oninput: () => { const v = readNumber(i.value); o[k] = i.value.trim() === '' ? null : Number.isNaN(v) ? i.value : v; i.classList.toggle('missing', !optional && o[k] === null); } }); return l; };
+  const pick = (o, k, label, options, then) => { const [l, s] = field(label, { onchange: () => { o[k] = s.value; then?.(); } }, options.map(([v, t]) => el('option', { value: v, selected: v === o[k] }, t))); return l; };
+  const date = (o, k, label) => field(label, { type: 'date', value: o[k] ?? '', oninput: (e) => { o[k] = e.target.value; } })[0];
+  const coin = (o) => (two ? pick(o, 'currency', 'In', [['USD', 'Dollars'], ['MXN', 'Pesos']]) : null);
+  const fields = (...x) => el('div', { class: 'fields' }, ...x);
+  const section = (title, note, ...x) => card('', el('h2', { style: 'margin-bottom:4px' }, title), note ? said(note) : null, ...x);
+  /** A list where things can be added and removed. */
+  const group = (title, note, list, make, buttons) => {
+    const box = el('div'), show = () => box.replaceChildren(...list.map((o) => el('fieldset', { class: 'item', 'aria-label': o.name || 'New' }, make(o, show), el('div', { style: 'text-align:right;margin-top:8px' }, el('button', { type: 'button', class: 'link small', style: 'color:var(--bad);padding:0', 'aria-label': `Remove ${o.name || 'this'}`, onclick: () => { list.splice(list.indexOf(o), 1); show(); } }, 'Remove')))));
+    show();
+    return section(title, note, box, el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin-top:14px' }, buttons.map(([label, fresh]) => el('button', { type: 'button', class: 'plain', onclick: () => { list.push(fresh()); show(); box.lastChild.querySelector('input')?.focus(); } }, label))));
+  };
+  const payBox = el('div'), showPay = () => {
+    const y = p.pay; if (y.every === 'twice') y.days = [y.days[0] ?? 15, y.days[1] ?? 31]; if (y.every === 'month') y.days = [y.days[0] ?? 1];
+    payBox.replaceChildren(fields(number(y, 'amount', 'What reaches your bank each time'), coin(y), pick(y, 'every', 'How often', EVERY, showPay), y.every === 'week' || y.every === '2weeks' ? date(y, 'next', 'Next payday') : null, ...(y.every === 'twice' ? [number(y.days, 0, 'First payday, day of the month'), number(y.days, 1, 'Second payday (31 is the last day)')] : y.every === 'month' ? [number(y.days, 0, 'Day of the month (31 is the last day)')] : [])));
+  };
+  showPay();
+  const bill = (category) => (o) => [fields(text(o, 'name', 'Name', locked.has(o.name) ? { disabled: true, title: 'Remove it and add it again to change its name' } : {}), number(o, 'amount', 'Each month'), coin(o), number(o, 'day', 'Day of the month'), category ? pick(o, 'category', 'Kind', [['Rent', 'Rent'], ['Bills and utilities', 'Bills and utilities'], ['Insurance', 'Insurance'], ...(['Rent', 'Bills and utilities', 'Insurance'].includes(o.category) ? [] : [[o.category, o.category]])]) : null)];
+  const debt = (o, show) => {
+    const name = text(o, 'name', 'Name', locked.has(o.name) ? { disabled: true, title: 'Remove it and add it again to change its name' } : {}), full = el('input', { type: 'checkbox', checked: !!o.full, onchange: () => { o.full = full.checked; } });
+    return o.kind === 'card' ? [fields(name, number(o, 'owed', 'You owe now'), coin(o), number(o, 'rate', 'Interest, % a year')), fields(number(o, 'payment', 'Minimum payment'), number(o, 'day', 'Payment is due on day'), number(o, 'closes', 'Statement closes on day (optional)', { optional: true })), el('label', { class: 'switch', style: 'border:0;padding-bottom:0' }, full, 'I pay it in full every month')]
+      : [fields(name, number(o, 'owed', 'You owe now'), coin(o), number(o, 'rate', 'Interest, % a year')), fields(number(o, 'payment', 'Monthly payment'), number(o, 'fee', 'Part that is insurance or taxes'), number(o, 'day', 'Day of the month'))];
+  };
+  const base = { currency: p.main };
+  const sections = [
+    section('Your paycheck', notes.pay, el('div', { style: 'margin-top:14px' }, payBox)),
+    group('Other money that comes every month', 'Rent you receive, a pension, help from family. Leave it empty if there is none.', p.incomes, bill(false), [['Add income', () => ({ ...base, name: '', amount: null, day: 1, category: 'Other income' })]]),
+    section('Living costs', notes.living ?? 'Food, gas, shopping, subscriptions and everything else that is not a bill below.', el('div', { style: 'margin-top:14px' }, fields(number(p, 'living', `In a normal month${two ? `, in ${p.main === 'MXN' ? 'pesos' : 'dollars'}` : ''}`)))),
+    group('Rent and bills', [notes.rent, notes.bills].filter(Boolean).join(' '), p.bills, bill(true), [['Add a bill', () => ({ ...base, name: '', amount: null, day: 1, category: 'Bills and utilities' })]]),
+    group('Cards and loans', notes.debts, p.debts, debt, [['Add a card', () => ({ ...base, name: '', kind: 'card', owed: null, rate: null, payment: 0, fee: 0, day: null, full: false })], ['Add a loan', () => ({ ...base, name: '', kind: 'loan', owed: null, rate: null, payment: null, fee: 0, day: null, full: false })]]),
+    cash ? section('In the bank', notes.cash ?? 'All your accounts together, today.', el('div', { style: 'margin-top:14px' }, fields(number(p, 'cash', `You have today${two ? `, in ${p.main === 'MXN' ? 'pesos' : 'dollars'}` : ''}`), number(p, 'keep', 'Never go below'), two ? number(p, 'rate', 'Pesos per dollar') : null)))
+      : section('In the bank', 'The plan never uses this much for extra card payments. To change what you have today, press Update balance in Today.', el('div', { style: 'margin-top:14px' }, fields(number(p, 'keep', 'Never go below')))),
+    group('Savings, investments and what you own', notes.assets ?? 'A retirement account, shares, a house, a car. They make your net worth.', p.assets, (o) => [fields(text(o, 'name', 'Name'), pick(o, 'kind', 'Kind', [['Retirement', 'Retirement account'], ['Investment', 'Investment'], ['Other', 'Something I own']]), number(o, 'amount', 'Worth today'), coin(o)), fields(number(o, 'growth', 'Growth a year, % above inflation'), number(o, 'each', 'Added each month from your pay, before it reaches your bank'))], [['Add one', () => ({ ...base, name: '', kind: 'Retirement', amount: null, growth: 4, each: 0 })]]),
+    group('Money that comes or goes once', 'A bonus, a tax refund, a trip, a big purchase.', p.once, (o) => [fields(text(o, 'name', 'Name'), date(o, 'date', 'When'), number(o, 'amount', 'How much'), coin(o), field('It', { onchange: (e) => { o.out = e.target.value === 'out'; } }, [['in', 'comes in'], ['out', 'goes out']].map(([v, t]) => el('option', { value: v, selected: (v === 'out') === !!o.out }, t)))[0])], [['Add one', () => ({ ...base, name: '', date: '', amount: null, out: false, count: true })]]),
+    first ? section('Retirement (optional)', 'You can also do this later, in Goals.', el('div', { style: 'margin-top:14px' }, fields(number(p.retire, 'age', 'Your age', { optional: true }), number(p.retire, 'at', 'Retire at'), number(p.retire, 'monthly', `Monthly costs then, in today’s ${!two ? 'money' : p.main === 'MXN' ? 'pesos' : 'dollars'}`, { optional: true })))) : null,
+  ];
+  return {
+    sections, value: () => structuredClone(p),
+    end(label, save, back, extra) {
+      const problem = el('div', { class: 'note', role: 'alert', hidden: true, style: 'margin-bottom:14px' }), button = el('button', { class: 'main', onclick: async () => {
+        button.disabled = true; problem.hidden = true;
+        try { await inTurn(save); } catch (e) { problem.textContent = e.message; problem.hidden = false; } finally { button.disabled = false; }
+      } }, label);
+      return card('', problem, el('div', { style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, button, el('button', { class: 'plain', onclick: back }, 'Back'), extra ? said(extra) : null));
+    },
+  };
+}
+
+// ---------- change the plan
+let editing = null;
+/** `add` are cards from the statements. `newYear` starts the plan of the next year. */
+const editPlan = ({ add = [], newYear = false } = {}) => act(async () => {
+  const { setup, nextYear } = await ask('plan'), locked = new Set([...setup.debts, ...setup.bills, ...setup.incomes].map((x) => x.name));
+  for (const c of add) setup.debts.push({ name: shortName(c.account), kind: 'card', currency: S.both && c.account.startsWith('MX') ? 'MXN' : S.both ? 'USD' : S.main, owed: c.owed, rate: null, payment: c.minimum, fee: 0, day: Number((c.due ?? c.closes).slice(8)), closes: Number(c.closes.slice(8)), full: false, account: c.account });
+  editing = { setup, nextYear, newYear, locked }; draw(); scrollTo(0, 0);
+});
+const rateFor = (v) => (v.rate > 1 ? v.rate : S.fx > 1 ? S.fx : S.rate.estimate ?? 18);
+/** The same plan with its totals in the other currency. */
+function inMainOf(v, main) {
+  if (main === v.main) return v;
+  const rate = rateFor(v), to = (x) => (typeof x === 'number' ? Math.round(main === 'MXN' ? x * rate : x / rate) : x);
+  return { ...v, main, living: to(v.living), keep: to(v.keep), cash: to(v.cash), retire: { ...v.retire, monthly: to(v.retire.monthly) } };
+}
+function editPage() {
+  const { setup, nextYear, newYear, locked } = editing, form = planForm(setup, {}, { cash: newYear, locked: newYear ? new Set() : locked }), leave = () => { editing = null; draw(); };
+  const w = editing.setup;
+  return [card('', el('h2', { style: 'margin-bottom:4px' }, newYear ? `Your plan for ${nextYear}` : 'Change your plan'), said(newYear ? 'Check that this is still right, then start.' : 'Your entries, goals and what you marked as paid stay. A copy of the workbook from before is kept.'),
+    el('div', { style: 'margin-top:16px' }, el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Where do you have bank accounts?'), segment([['US', 'United States'], ['MX', 'Mexico'], ['both', 'Both']], w.countries, (c) => { const v = form.value(); editing.setup = { ...inMainOf(v, c === 'both' ? v.main : c === 'MX' ? 'MXN' : 'USD'), countries: c, rate: c === 'both' ? rateFor(v) : 1 }; draw(); }, 'Countries'), w.countries !== S.countries ? el('div', { class: 'note small', style: 'margin-top:12px' }, 'Check every amount below, because the currencies changed.') : null, w.countries === 'both' ? el('div', { style: 'margin-top:14px' }, el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Which one do you think in?'), segment([['USD', 'Dollars'], ['MXN', 'Pesos']], w.main, (m) => { editing.setup = inMainOf(form.value(), m); draw(); }, 'Main currency')) : null)),
+  ...form.sections, form.end(newYear ? `Start ${nextYear}` : 'Save my plan', async () => { S = await ask('replan', { setup: form.value(), newYear }); editing = null; draft.currency = null; page = 'plan'; draw(); scrollTo(0, 0); toast('Your plan is saved'); }, leave)];
+}
+function changeCard() {
+  return card('', el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', { style: 'flex:1;min-width:220px' }, el('h2', { style: 'margin-bottom:4px' }, 'Did something change?'), said('A new job, another bill, a card you closed, a trip you want to plan.')), el('button', { class: 'main', onclick: () => editPlan() }, 'Change your plan')));
+}
+
+// ---------- improve this app
+async function improve() {
+  let r;
+  const show = async (data) => { r = await ask('requests', data); fill(); };
+  const words = el('textarea', { rows: 3, maxLength: 2000, placeholder: 'I would like to see how much I spend on my dog.', 'aria-label': 'What would make this app better for you?' }), list = el('div', { class: 'wishes' }), hand = el('div', { class: 'wishes' });
+  const link = (text, name, work) => el('button', { type: 'button', class: 'link', 'aria-label': `${text}: ${name}`, onclick: () => act(work) }, text);
+  const one = (x) => el('div', { class: 'wish' }, el('div', { class: x.done ? 'soft' : '' }, x.done ? `✓ ${x.text}` : x.text), x.answer ? el('div', { class: 'small' }, x.answer) : null,
+    el('div', { class: 'soft small', style: 'display:flex;gap:14px;flex-wrap:wrap;align-items:baseline' }, el('span', {}, x.done ? `Done ${when(x.done)}` : `Asked ${when(x.date)}`), link(x.done ? 'Open again' : 'Mark as done', x.text, () => show({ do: x.done ? 'reopen' : 'done', id: x.id })), link('Remove', x.text, () => show({ do: 'remove', id: x.id }))));
+  function fill() {
+    list.replaceChildren(...r.list.filter((x) => !x.done).map(one), ...r.list.filter((x) => x.done).reverse().map(one));
+    const text = el('textarea', { rows: 6, readOnly: true, value: r.prompt, 'aria-label': 'Prompt for Claude' }), more = el('details', {}, el('summary', { class: 'soft small' }, 'See the prompt'), text);
+    hand.replaceChildren(...(r.prompt ? [el('h3', {}, 'Have Claude build it'), el('p', { class: 'soft small', style: 'margin:0' }, 'Open the folder of this app in Claude Code and paste the prompt. It has what you wrote above and where you bank, but no names or amounts, unless you wrote them.'), more,
+      el('button', { type: 'button', class: 'plain', onclick: async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(r.prompt); b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy the prompt'; }, 2500); } catch { more.open = true; text.focus(); text.select(); } } }, 'Copy the prompt')] : []));
+  }
+  try { r = await ask('requests'); } catch (e) { return toast(e.message); }
+  fill();
+  popup('What would make this app better for you?', [el('p', { class: 'soft small', style: 'margin:0' }, 'Something missing, confusing or wrong. It is saved on this computer and is not sent to anyone.'), words, list, hand], 'Save request', async () => {
+    await ask('requests', { do: 'add', text: words.value, page: S?.needsSetup ? 'Setup' : pages[page] });
+    setTimeout(improve); // Shows the list again, with the new one and its prompt.
+  }, 'Close');
+}
+$('#improve').addEventListener('click', improve);
+
+// ---------- page
+function draw() {
+  const hour = new Date().getHours(), name = S.needsSetup ? '' : S.name;
+  $('#hello').textContent = S.needsSetup ? 'All-in finance' : `Good ${hour < 12 ? 'morning' : hour < 19 ? 'afternoon' : 'evening'}${name ? `, ${name}` : ''}`;
+  $('#date').textContent = when(S.today, { weekday: 'long', month: 'long', day: 'numeric' });
+  $('#excel').hidden = !S.openInExcel; $('nav').hidden = !!S.needsSetup;
+  if (S.needsSetup) return $('#main').replaceChildren(el('div', { class: 'grid' }, setupPage().filter(Boolean)));
+  $('nav').replaceChildren(...Object.entries(pages).map(([k, t]) => el('button', { 'aria-current': k === page && !editing ? 'page' : null, onclick: () => { editing = null; page = k; location.replace(`#${k}`); draw(); scrollTo(0, 0); } }, t)));
+  $('#main').replaceChildren(el('div', { class: 'grid' }, (editing ? editPage : { today, plan, debts, installments, goals, history }[page])().filter(Boolean)));
+}
+async function refresh(first) {
+  if (busy || uploading || editing || (S?.needsSetup && !first) || $('#dialog').open || (!first && document.activeElement?.closest?.('main input, main select'))) return;
+  try { const next = await ask('state'); if (busy || $('#dialog').open) return; if (first || JSON.stringify(next) !== JSON.stringify(S)) { S = next; if (!editing) draw(); if (page === 'today' && first) $('#amount')?.focus({ preventScroll: true }); } }
+  catch (e) { if (first) $('#main').replaceChildren(el('div', { class: 'note' }, e.message)); else toast(e.message); }
+}
+addEventListener('focus', () => refresh(!S));
+refresh(true);
+</script>
+</body>
+</html>

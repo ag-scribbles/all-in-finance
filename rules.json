@@ -1,0 +1,102 @@
+{
+ "//": "The first category with a matching word wins. Words match from the start of a word, ignoring case and accents. Edit freely, or copy this file into your data folder to have your own.",
+ "transferWords": ["credit crd", "credit card payment", "card payment", "autopay", "automatic payment", "payment thank you", "online payment", "mobile payment", "online transfer", "transfer to", "transfer from", "transferencia", "traspaso", "spei", "zelle", "venmo", "cash app", "paypal", "wire", "wise", "remitly", "rmtly", "xoom", "western union", "moneygram", "pago tarjeta", "pago tdc", "pago de tarjeta", "su pago", "su abono", "pago recibido", "gracias por su pago", "ach", "epay", "e-payment", "pago a terceros", "pago interbancario"],
+ "alwaysTransferWords": ["payment thank you", "credit card payment", "credit crd autopay", "crd autopay", "card autopay", "chase credit crd", "card online payment", "pago tarjeta de credito", "pago de tarjeta", "pago tdc", "gracias por su pago", "traspaso entre cuentas propias", "traspaso cuentas propias", "remitly", "rmtly", "xoom", "su abono"],
+ "refundWords": ["refund", "reversal", "return", "devolucion", "reembolso", "bonificacion", "cancelacion", "abono x dev"],
+ "earnings": [
+  {
+   "category": "Salary",
+   "match": ["payroll", "salary", "direct dep", "dir dep", "nomina", "sueldo", "wages"]
+  },
+  {
+   "category": "Bonus",
+   "match": ["bonus", "aguinaldo", "ptu"]
+  },
+  {
+   "category": "Interest and cashback",
+   "match": ["interest", "intereses", "rendimiento", "cashback", "cash back", "dividend"]
+  },
+  {
+   "category": "Taxes refunded",
+   "match": ["irs treas", "tax ref", "franchise tax", "sat devolucion"]
+  }
+ ],
+ "expenses": [
+  {
+   "category": "Mortgage",
+   "match": ["mortgage", "hipoteca", "credito hipotecario", "infonavit", "fovissste", "mr cooper", "home loan", "loandepot"]
+  },
+  {
+   "category": "Car payment",
+   "match": ["auto loan", "car loan", "toyota financial", "honda financial", "ford credit", "ford motor cr", "gm financial", "nissan motor acc", "hyundai motor fin", "kia finance", "vw credit", "ally auto", "carmax auto", "credito automotriz"]
+  },
+  {
+   "category": "Loan payment",
+   "match": ["student loan", "nelnet", "mohela", "aidvantage", "loan payment", "lending club", "lendingclub", "upstart", "prestamo personal", "pago prestamo"]
+  },
+  {
+   "category": "Transport and travel",
+   "match": ["rent a car", "car rental", "hertz", "avis", "enterprise rent", "uber trip", "uber *trip", "lyft", "didi", "taxi", "transit", "metro", "amtrak", "airlines", "airline", "aeromexico", "volaris", "viva aerobus", "united air", "delta air", "southwest", "american air", "jetblue", "airbnb", "hotel", "marriott", "hilton", "vrbo", "expedia", "booking.com", "ado", "parking", "estacionamiento", "toll", "caseta", "capufe"]
+  },
+  {
+   "category": "Rent",
+   "match": ["rent", "renta", "apartments", "apartment", "property management", "property mgmt", "leasing", "arrendamiento"]
+  },
+  {
+   "category": "Bank fees and interest",
+   "match": ["fee", "comision", "interest charge", "interest charged", "intereses", "interes", "anualidad", "finance charge"]
+  },
+  {
+   "category": "Food delivery",
+   "match": ["uber eats", "ubereats", "uber *eats", "doordash", "grubhub", "rappi", "didi food", "instacart"]
+  },
+  {
+   "category": "Insurance",
+   "match": ["insurance", "seguro", "geico", "progressive", "state farm", "allstate", "liberty mutual", "farmers ins", "lemonade ins", "gnp", "qualitas", "axa", "zurich"]
+  },
+  {
+   "category": "Subscriptions",
+   "match": ["netflix", "spotify", "disney", "hbo", "max.com", "hulu", "paramount", "peacock", "apple.com/bill", "google", "youtube", "openai", "chatgpt", "claude", "anthropic", "adobe", "microsoft", "prime video", "amazon prime", "nintendo", "playstation", "xbox", "audible", "dropbox", "patreon", "uber one", "new york times"]
+  },
+  {
+   "category": "Bills and utilities",
+   "match": ["cfe", "telmex", "izzi", "totalplay", "megacable", "telcel", "movistar", "naturgy", "recibo de luz", "recibo de agua", "at&t", "att", "verizon", "t-mobile", "tmobile", "comcast", "xfinity", "spectrum", "cox comm", "con edison", "coned", "pg&e", "duke energy", "dominion energy", "edison", "electric", "energy", "power company", "water bill", "water dept", "gas company", "internet bill", "utility", "utilities", "waste management"]
+  },
+  {
+   "category": "Kids and school",
+   "match": ["daycare", "childcare", "child care", "preschool", "tuition", "colegiatura", "colegio", "escuela", "guarderia", "school"]
+  },
+  {
+   "category": "Groceries",
+   "match": ["grocery", "groceries", "market", "whole foods", "trader joe", "safeway", "kroger", "publix", "albertsons", "aldi", "heb", "h-e-b", "costco", "sams club", "sam's club", "walmart", "wal-mart", "wm supercenter", "bodega aurrera", "soriana", "chedraui", "superama", "la comer", "city market", "supermercado", "carniceria", "fruteria", "stop & shop", "wegmans", "food lion", "sprouts"]
+  },
+  {
+   "category": "Convenience stores",
+   "match": ["oxxo", "7-eleven", "7 eleven", "circle k", "extra conv"]
+  },
+  {
+   "category": "Gas and car",
+   "match": ["gas station", "gasolin", "gasoline", "shell", "chevron", "exxon", "mobil", "bp", "arco", "valero", "texaco", "sunoco", "marathon", "pemex", "g500", "car wash", "auto parts", "autozone", "jiffy lube", "o'reilly", "taller", "refaccion"]
+  },
+  {
+   "category": "Eating out",
+   "match": ["restaurant", "restaurante", "starbucks", "mcdonald", "chipotle", "subway", "taco bell", "taqueria", "tacos", "cafe", "coffee", "pizza", "burger", "vips", "sanborns", "bakery", "bistro", "grill", "sushi", "ramen", "bar", "deli", "diner", "kitchen", "sq *", "tst*", "toast"]
+  },
+  {
+   "category": "Health",
+   "match": ["pharmacy", "farmacia", "cvs", "walgreens", "rite aid", "doctor", "dental", "dentist", "dentista", "hospital", "clinic", "clinica", "medical", "medico", "laborator", "optica", "vision", "gym", "fitness", "smart fit", "gimnasio"]
+  },
+  {
+   "category": "Shopping",
+   "match": ["amazon", "amzn", "mercado libre", "mercadolibre", "mercado pago", "liverpool", "palacio de hierro", "target", "best buy", "bestbuy", "ebay", "etsy", "home depot", "lowe's", "lowes", "ikea", "ross", "tj maxx", "marshalls", "macy", "nordstrom", "old navy", "nike", "zara", "shein", "temu", "coppel", "elektra", "petco", "petsmart", "fedex", "ups store"]
+  },
+  {
+   "category": "Taxes",
+   "match": ["irs", "usataxpymt", "sat", "pago referenciado", "tax", "predial"]
+  },
+  {
+   "category": "Cash",
+   "match": ["atm", "cash withdrawal", "retiro", "cajero", "disposicion"]
+  }
+ ]
+}

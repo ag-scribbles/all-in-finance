@@ -1,0 +1,24 @@
+{
+  "name": "all-in-finance",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Upload your bank statements and get your money, your debts and a plan on one screen. Everything stays on your computer.",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "start": "node app/server.ts --open",
+    "demo": "node sample/demo.ts --open",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4",
+    "hyperformula": "3.5.0",
+    "pdfjs-dist": "^6.5.438",
+    "read-excel-file": "^9.3.31"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}
