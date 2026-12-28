@@ -1,6 +1,7 @@
 // The bill of each card, and its installments. The statements give most of it (reports/cards.json). What the person typed or corrected
 // is kept as text in Lists!N1 of the workbook, so undo and backups cover it.
 import { monthsLater } from '../src/text.ts';
+import type { SubNote } from './subs.ts';
 import type { Installment } from '../src/types.ts';
 
 /** What the last statement of a card says. */
@@ -9,11 +10,12 @@ export type Read = { account: string; closes: string; due?: string; full: number
 export type Balance = { amount: number; date: string; same: number };
 export type Card = { debt: string; account?: string; closes?: number; due?: number; balance?: Balance; bill?: { closes: string; due: string; full: number; minimum: number }; paid?: { closes: string; amount: number } };
 export type TypedPlan = Installment & { debt: string };
-export type Notes = { cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string> };
+export type Notes = { cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; subs?: Record<string, SubNote> };
 
 type Debt = { name: string; kind: string; currency: string; owed: number; rate: number };
 type Move = { debt: string; date: string; amount: number };
-type Typed = Move & { row: number; typed: boolean };
+/** `seen` is a payment that the card's own list shows. The others were marked in the app. */
+type Typed = Move & { row: number; typed: boolean; seen?: boolean };
 export type Around = { debts: Debt[]; read: Read[]; bought: Typed[]; paid: Typed[]; planned: (Move & { done: boolean })[]; today: string };
 
 const round = (x: number): number => Math.round(x * 100) / 100;
@@ -66,7 +68,7 @@ export function cardsOf(notes: Notes, { debts, read, bought, paid, planned, toda
     const typed = c.bill && (!said || c.bill.closes >= said.closes) ? c.bill : undefined, closed = typed ?? said;
     const closesDay = c.closes ?? (closed ? Number(closed.closes.slice(8)) : undefined);
     const dueFor = (closes: string): string => (c.due ? nextDay(c.due, closes) : closes);
-    const covered = (from: string, to: string) => sum(paid.filter((x) => x.debt === d.name && x.date > from && x.date <= to));
+    const covered = (from: string, to: string, all = false) => sum(paid.filter((x) => (all || !x.seen) && x.debt === d.name && x.date > from && x.date <= to));
     const inPlan = (from: string, to: string) => round(sum(planned.filter((x) => x.debt === d.name && !x.done && x.date > from && x.date <= to)));
 
     // ---- installments
@@ -95,7 +97,7 @@ export function cardsOf(notes: Notes, { debts, read, bought, paid, planned, toda
 
     // ---- bills
     const last = closed && closed.closes <= today ? (() => {
-      const due = closed.due ?? dueFor(closed.closes), marked = covered(closed.closes, due), done = round((c.paid?.closes === closed.closes ? c.paid.amount : 0) + marked);
+      const due = closed.due ?? dueFor(closed.closes), marked = covered(closed.closes, due), done = round(Math.max((c.paid?.closes === closed.closes ? c.paid.amount : 0) + marked, covered(closed.closes, due, true)));
       const state = closed.full < .5 ? 'nothing' : done >= closed.full - .5 ? 'paid' : done >= closed.minimum - .005 && closed.minimum > 0 ? 'minimum' : due < today ? 'late' : 'due';
       return { closes: closed.closes, due, full: closed.full, minimum: closed.minimum, paid: done, marked, state, planned: inPlan(closed.closes, due) };
     })() : null;

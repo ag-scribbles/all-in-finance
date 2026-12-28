@@ -2,7 +2,7 @@
 import type { Currency } from '../src/types.ts';
 import type { Countries, Every } from './setup.ts';
 
-export const LIVING_CATEGORIES = ['Groceries', 'Eating out', 'Food delivery', 'Convenience stores', 'Gas and car', 'Transport and travel', 'Shopping', 'Subscriptions', 'Health', 'Kids and school', 'Gifts', 'Cash', 'Sent to someone', 'Other'];
+export const LIVING_CATEGORIES = ['Groceries', 'Eating out', 'Food delivery', 'Entertainment', 'Convenience stores', 'Gas and car', 'Transport and travel', 'Shopping', 'Subscriptions', 'Health', 'Kids and school', 'Gifts', 'Cash', 'Sent to someone', 'Other'];
 export const BILL_CATEGORIES = ['Rent', 'Bills and utilities', 'Insurance'];
 export const LOAN_CATEGORIES = ['Mortgage', 'Car payment', 'Loan payment'];
 export const INCOME_CATEGORIES = ['Salary', 'Bonus', 'Stock plan sale', 'Interest and cashback', 'Taxes refunded', 'Received from someone', 'Other income'];

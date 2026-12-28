@@ -17,6 +17,7 @@ import { type Action, type PictureLine, Problem } from './model.ts';
 import { changeRequests, loadRequests, promptFor } from './requests.ts';
 import { Rate } from './rate.ts';
 import { rebuild, setupNow } from './rebuild.ts';
+import { choose, chosen, sortStores } from './sorting.ts';
 import { findAccounts, learnedScreens, learnScreens, placesOf } from './screens.ts';
 import { checkSetup, type Countries, onlyCurrency, planYear, type Setup } from './setup.ts';
 import { localToday, Store } from './store.ts';
@@ -36,9 +37,10 @@ function open(root: string, today: () => string, load: Load) {
   mkdirSync(root, { recursive: true });
   const file = join(root, WORKBOOK), setupFile = join(root, 'setup.json'), store = new Store(file, join(root, 'data', 'backups'), today);
   const rate = new Rate(root, today, load), pending = new Map<string, { name: string; data: Buffer }>();
-  let settings = loadSettings(root), reading = false, uploads = 0;
+  let settings = loadSettings(root), reading = false, uploads = 0, sorted: string[] = [];
   const two = () => settings.countries === 'both';
   const report = <T>(name: string): T[] => { const f = join(root, 'reports', name); return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as T[]) : []; };
+  store.read = () => report<Read>('cards.json'); store.canceled = () => settings.canceled ?? [];
   const setup = (): Setup => JSON.parse(readFileSync(setupFile, 'utf8')) as Setup;
   const who = () => ({ name: settings.name ?? '', owner: settings.owner ?? '', countries: settings.countries, main: settings.baseCurrency });
 
@@ -48,7 +50,7 @@ function open(root: string, today: () => string, load: Load) {
     if (!store.exists) return { needsSetup: true, today: day, started: existsSync(join(root, 'settings.json')), who: who(), filed: filed(root) };
     const fx = two() ? rate.wanted() : null;
     if (fx) store.setRate(fx);
-    store.closeWeeks();
+    store.closeWeeks(); store.settle();
     const read = report<Read>('cards.json'), state = store.state(), cards = store.cards(read), linked = new Set(cards.map((c) => c.account));
     return { ...state, name: settings.name ?? '', rate: rate.info(), statements: statementsDue(report<Covered>('statements.json'), day), cards, newCards: read.filter((r) => !linked.has(r.account)), nextYear: planYear(day) > state.year ? planYear(day) : null, hasReport: existsSync(join(root, 'reports', 'weekly-report.html')), lastBackup: lastBackup(root) };
   };
@@ -60,7 +62,7 @@ function open(root: string, today: () => string, load: Load) {
     reading = true;
     try { const result = await readStatements(root, today(), load); rate.reload(); return result; } finally { reading = false; }
   }
-  const addLines = () => { const csv = join(root, 'reports', 'all-transactions.csv'); return existsSync(csv) ? store.addStatements(readFileSync(csv, 'utf8')) : { added: 0, matched: 0 }; };
+  const addLines = () => { const csv = join(root, 'reports', 'all-transactions.csv'); return existsSync(csv) ? store.addStatements(readFileSync(csv, 'utf8'), chosen(root)) : { added: 0, matched: 0 }; };
 
   /** The statements call a bill in their own way. This teaches the app what the person said it is. */
   function learn(s: Setup): void {
@@ -141,11 +143,26 @@ function open(root: string, today: () => string, load: Load) {
     }
     if (!store.exists) throw new Problem('Make your plan first.');
 
-    if (path === 'undo') { store.undo(); return now(); }
+    if (path === 'undo') {
+      store.undo();
+      if (sorted.length) choose(root, sorted, 'Other'); // The person does not want those categories.
+      sorted = [];
+      return now();
+    }
+    if (path === 'sort') {
+      const list = store.openInExcel ? [] : await sortStores(root, () => store.state().entries, () => store.state().categories);
+      if (!list.length || store.openInExcel) return { list: [], state: now() };
+      store.change({ do: 'sort', list: list.map(({ row, category }) => ({ row, category })) });
+      sorted = list.map((x) => x.what);
+      return { list, state: now() };
+    }
     if (path === 'change') {
       const action = json<Action>(), csv = join(root, 'reports', 'all-transactions.csv');
       if (action.do === 'unmatch' && !existsSync(csv)) throw new Problem('Read the statements first.');
+      const was = action.do === 'edit' ? store.state().entries.find((e) => e.row === action.row) : undefined;
       store.change(action);
+      sorted = [];
+      if (action.do === 'edit' && was && was.type === 'Spending' && action.type === 'Spending' && action.category !== was.category) choose(root, [was.what], action.category);
       if (action.do === 'unmatch') addLines(); // Brings back the bank's own line.
       if (action.do === 'number' && action.name === 'fx') rate.fix();
       return now();
@@ -157,12 +174,13 @@ function open(root: string, today: () => string, load: Load) {
     }
     if (path === 'gather') {
       const { shots, said } = json<{ shots: Shot[]; said: (string | null)[] }>(), state = store.state();
-      return gather(shots, said, { today: today(), accounts: state.accounts, entries: knownFrom(state.entries), learned: learnedScreens(root), rules: rulesOf(root), owner: settings.owner, known: settings.known, fx: state.fx });
+      return gather(shots, said, { today: today(), accounts: state.accounts, entries: knownFrom(state.entries), learned: learnedScreens(root), rules: rulesOf(root), owner: settings.owner, known: settings.known, fx: state.fx, mine: chosen(root) });
     }
     if (path === 'accounts') {
       const { list, lines, fills, said, shots, owners } = json<{ list: Action[]; lines?: PictureLine[]; fills?: { row: number; account: string }[]; said?: { key: string; to: string }[]; shots?: Shot[]; owners?: (string | null)[] }>();
       if (!Array.isArray(list) || list.some((a) => !['balance', 'owed', 'asset'].includes(a.do))) throw new Problem('That cannot be saved from a screenshot.');
       store.addPictures(list, lines, fills);
+      sorted = [];
       learnScreens(root, [...(said ?? []), ...learnedOwners(shots ?? [], owners ?? [])]);
       return now();
     }

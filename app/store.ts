@@ -1,8 +1,9 @@
 // Opens and saves the workbook file. Every save keeps the rest of the file as it is, and the first one of each day keeps a backup.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import type { CanceledCharge } from '../src/classify.ts';
 import type { Read } from './cards.ts';
-import { type Action, cardState, type Edit, editsFor, futureOf, type PictureLine, pictureEdits, Problem, results, stateOf, statementEdits, weekEdits } from './model.ts';
+import { type Action, cardState, type Edit, editsFor, futureOf, type PictureLine, pictureEdits, Problem, results, settleEdits, stateOf, statementEdits, weekEdits } from './model.ts';
 import { Workbook } from './workbook.ts';
 
 const UNDO = 30, BACKUPS = 30;
@@ -50,7 +51,11 @@ export class Store {
     this.loadedOn = this.today();
   }
 
-  state() { return { ...stateOf(this.current(), this.today()), openInExcel: this.openInExcel, canUndo: this.earlier.length > 0 }; }
+  /** What the statements say about the cards, and the subscriptions that were canceled. The app sets them. */
+  read: () => Read[] = () => [];
+  canceled: () => CanceledCharge[] = () => [];
+
+  state() { return { ...stateOf(this.current(), this.today(), this.canceled()), openInExcel: this.openInExcel, canUndo: this.earlier.length > 0 }; }
 
   cards(read: Read[]) { return cardState(this.current(), read, this.today()); }
 
@@ -75,8 +80,11 @@ export class Store {
   /** Closes the weeks that ended. Like the rate, it is not a step to undo. */
   closeWeeks(): void { if (!this.openInExcel) this.save(weekEdits(this.current(), this.today()), false); }
 
-  addStatements(csv: string): { added: number; matched: number } {
-    const { edits, added, matched } = statementEdits(this.current(), csv);
+  /** Brings what the cards owe up to date, after a new day or a new statement. */
+  settle(): void { if (!this.openInExcel) this.save(settleEdits(this.current(), this.read(), this.today()), false); }
+
+  addStatements(csv: string, mine?: (what: string) => string | null): { added: number; matched: number } {
+    const { edits, added, matched } = statementEdits(this.current(), csv, mine);
     this.save(edits);
     return { added, matched };
   }
@@ -101,6 +109,8 @@ export class Store {
         longer ||= edits.some((e) => e.sheet === 'Entries' && Number(e.cell.replace(/\D+/, '')) >= book.calculated);
         book.set(edits);
       }
+      const settled = settleEdits(book, this.read(), this.today()); // A purchase on a card is owed from now on.
+      if (settled.length) book.set(settled);
       const bytes = book.bytes();
       this.write(bytes, before);
       if (longer) this.load(bytes);

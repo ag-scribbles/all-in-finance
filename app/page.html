@@ -16,7 +16,7 @@ h1{font-size:26px;margin:0;letter-spacing:-.02em;line-height:1.2}h2{font-size:18
 .soft{color:var(--soft)}.small{font-size:14px}.num{font-variant-numeric:tabular-nums}
 nav{display:flex;background:var(--fill);border-radius:999px;padding:4px;margin-left:auto}
 #tools{display:flex;gap:16px;white-space:nowrap}nav[hidden]+#tools{margin-left:auto}.wishes{display:grid;gap:12px}.wishes:empty{display:none}.wish{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:4px;overflow-wrap:anywhere;white-space:pre-line}dialog textarea{width:100%;resize:vertical;font:inherit;color:inherit;background:var(--fill);border:1px solid var(--line);border-radius:14px;padding:12px}details textarea{margin-top:8px;font-size:13px}
-nav button{border:0;background:none;color:var(--soft);font:inherit;font-weight:600;padding:8px 18px;border-radius:999px;cursor:pointer}
+nav button{border:0;background:none;color:var(--soft);font:inherit;font-weight:600;padding:8px 13px;border-radius:999px;cursor:pointer}
 nav button[aria-current=page]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}
 .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:18px;padding-bottom:56px}.grid>*{grid-column:span 12;min-width:0}
 .card{background:var(--card);border-radius:22px;padding:24px}
@@ -60,7 +60,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:650;margin-top:14
 .drop{padding:26px 20px;border:2px dashed var(--line);border-radius:18px;text-align:center}.drop.over{border-color:var(--accent);background:var(--fill)}
 .steps{display:flex;gap:8px 22px;flex-wrap:wrap;color:var(--soft);font-weight:600;font-size:15px}.steps b{color:var(--ink)}.steps i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--line);margin-right:8px;font-size:13px}.steps b i{background:var(--accent);color:var(--on-accent)}
 .plans{grid-column:1/-1;columns:2;column-gap:18px}.plans>section{break-inside:avoid;margin-bottom:18px}@media(max-width:820px){.plans{columns:1}}
-@media(max-width:560px){.bill{flex-wrap:wrap;row-gap:4px}.bill .grow{flex:1 0 60%}.bill .right{flex:1;margin-left:58px;text-align:left}}
+@media(max-width:560px){.subs button.plain{padding:9px 11px;font-size:15px}.bill{flex-wrap:wrap;row-gap:4px}.bill .grow{flex:1 0 60%}.bill .right{flex:1;margin-left:58px;text-align:left}}
 .cases{display:flex;gap:8px 18px;flex-wrap:wrap;font-size:14px;color:var(--soft);align-items:center}.cases i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle}.cases i.dash{background:none!important;height:0;border-radius:0;border-top:2px dashed var(--soft)}
 .chart .end{font-weight:650;fill:var(--ink)}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}td,th{text-align:right;padding:7px 8px;border-top:1px solid var(--line);white-space:nowrap}th{color:var(--soft);font-weight:600;border:0}td:first-child,th:first-child{text-align:left;padding-left:0}
 .three{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.three>div{background:var(--fill);border-radius:16px;padding:14px;border-top:4px solid var(--c)}.three b{display:block;font-size:19px;letter-spacing:-.01em;margin:2px 0}@media(max-width:560px){.three{grid-template-columns:1fr}}
@@ -68,7 +68,7 @@ details summary{cursor:pointer;color:var(--accent);font-weight:650;margin-top:14
 .debts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px}
 @media(max-width:700px){header{gap:12px}nav{margin:0;width:100%;overflow-x:auto}nav button{flex:1 0 auto;padding:8px 12px}main,header{padding-left:16px;padding-right:16px}.card{padding:18px}.hide-small{display:none}
 .item input,input,select,textarea{font-size:16px!important}}
-.tabs nav i{display:none}
+nav i{display:none}
 @media(max-width:700px){.tabs body{padding-bottom:84px}.tabs h1{font-size:22px}.tabs #tools{margin-left:auto;gap:12px;font-size:13px}.tabs header{gap:8px}
 .tabs nav{position:fixed;left:0;right:0;bottom:0;z-index:8;border-radius:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);overflow:visible}
 .tabs nav button{flex:1 1 0;min-width:0;display:grid;justify-items:center;gap:3px;padding:6px 0;font-size:clamp(9.5px,2.7vw,12px);letter-spacing:-.02em;border-radius:12px;white-space:nowrap}.tabs nav button[aria-current=page]{background:none;box-shadow:none;color:var(--accent)}
@@ -92,8 +92,8 @@ const $ = (s) => document.querySelector(s);
 // On the phone the app runs inside the browser (see ../phone). On a computer this is not there.
 const phone = window.phone ?? null, device = phone ? 'phone' : 'computer';
 if (phone) document.documentElement.classList.add('tabs');
-const pages = { today: 'Today', plan: 'Plan', debts: 'Debts', installments: 'Installments', goals: 'Goals', history: 'History' };
-const icons = { Groceries: '🛒', 'Eating out': '🌮', 'Gas and car': '⛽️', Shopping: '🛍️', 'Food delivery': '🛵', Subscriptions: '📺', Health: '💊', Gifts: '🎁', 'Transport and travel': '✈️', 'Bills and utilities': '💡', Other: '✨', Salary: '💵', Bonus: '🎉', 'Stock plan sale': '📈', Rent: '🏠', Insurance: '🛡️', 'Convenience stores': '🥤', 'Bank fees and interest': '🏦' };
+const pages = { today: 'Today', plan: 'Plan', debts: 'Debts', installments: 'Installments', subs: 'Subscriptions', goals: 'Goals', history: 'History' };
+const icons = { Groceries: '🛒', 'Eating out': '🌮', 'Gas and car': '⛽️', Shopping: '🛍️', 'Food delivery': '🛵', Subscriptions: '📺', Entertainment: '🎬', Health: '💊', Gifts: '🎁', 'Transport and travel': '✈️', 'Bills and utilities': '💡', Other: '✨', Salary: '💵', Bonus: '🎉', 'Stock plan sale': '📈', Rent: '🏠', Insurance: '🛡️', 'Convenience stores': '🥤', 'Bank fees and interest': '🏦' };
 let S, page = pages[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
 let draft = { type: 'Spending', currency: null, category: 'Groceries' };
 
@@ -425,7 +425,9 @@ function quickAdd() {
   const amount = el('input', { ...amountInput(draft.amount), id: 'amount', 'aria-label': 'Amount', oninput: () => { draft.amount = amount.value; hint(); } });
   const what = el('input', { placeholder: 'What for? (optional)', 'aria-label': 'What for', value: draft.what ?? '', oninput: () => { draft.what = what.value; } });
   const [dateLabel, date] = field('Date', { type: 'date', value: draft.date ?? S.today, max: S.today, onchange: () => { draft.date = date.value; hint(); } });
-  const [accountLabel, account] = field('Paid with or received in', { onchange: () => { draft.account = account.value; hint(); } }, ['', ...S.accounts].map((a) => el('option', { value: a, selected: a === draft.account }, a || 'Not sure')));
+  const usual = localStorage.getItem('account'); // The last one that was picked.
+  if (draft.account === undefined && S.accounts.includes(usual)) draft.account = usual;
+  const [accountLabel, account] = field('Paid with or received in', { onchange: () => { draft.account = account.value; localStorage.setItem('account', draft.account); hint(); } }, ['', ...S.accounts].map((a) => el('option', { value: a, selected: a === draft.account }, a || 'Pick it, to update its balance')));
   const line = el('div', { class: 'soft small num', style: 'min-height:21px' }), chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Category' });
   const button = el('button', { class: 'main', style: 'width:100%;margin-top:16px;font-size:17px' }, 'Add');
   function hint() {
@@ -605,8 +607,8 @@ function balanceDialog() {
 function today() {
   const R = S.results, soon = S.upcoming.filter((u) => (u.date >= S.today || (!u.done && S.since.includes(u.row))) && u.date <= plus(S.today, 16)), points = R.cash.filter((c) => c.date >= S.today).slice(0, 91);
   const lowest = points.reduce((a, b) => (b.cash < a.cash ? b : a), points[0] ?? { cash: 0, date: S.today }), old = Math.round((Date.parse(S.today) - Date.parse(S.balance.date)) / 864e5);
-  return [yearCard(), newCardsCard(), billsCard(), twinsCard(), statementsCard(), ring(), quickAdd(), ...moneyCards(), sendCard(),
-    card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 22px' }, el('button', { class: 'plain', onclick: balanceDialog }, 'Update balance'), screensButton()),
+  return [yearCard(), newCardsCard(), billsCard(), subsCard(), twinsCard(), statementsCard(), ring(), quickAdd(), weekCard(), ...moneyCards(), sendCard(),
+    card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), S.balance.since.length ? el('div', { class: 'soft small num', style: 'margin-top:4px' }, el('button', { type: 'button', class: 'link', onclick: () => sheet('In the bank', el('div', { class: 'lines' }, [['Your balance on ' + when(S.balance.date), S.balance.checked], ...S.balance.since.map((x) => [x.what, x.amount, when(x.date)]), ['In the bank now', S.balance.amount, '', true]].map(([what, x, note, sum]) => el('div', { class: `line${sum ? ' total' : ''}` }, el('span', {}, what, note ? el('div', { class: 'soft small' }, note) : null), el('b', { class: 'num' }, own(x, S.balance.currency, true))))), said('Purchases on credit cards are not here. They are in Debts until you pay the card.')) }, `${own(S.balance.checked, S.balance.currency, true)} that day, and ${times(S.balance.since.length, 'change')} since`)) : null, el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 22px' }, el('button', { class: 'plain', onclick: balanceDialog }, 'Update balance'), screensButton()),
       el('h2', { style: 'margin-bottom:4px' }, 'Coming up'), el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Tick what you paid or received.'), soon.length ? el('div', {}, soon.map((u) => payment(u))) : el('p', { class: 'soft' }, 'Nothing in the next two weeks.')),
     card('w7', el('h2', { style: 'margin-bottom:4px' }, 'Your cash, next three months'), el('p', { class: 'soft num', style: 'margin:0 0 14px' }, lowest.cash < 0 ? el('span', {}, el('b', { class: 'minus' }, `You would be ${usd(Math.abs(lowest.cash))} short on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`), ' Try a change in Plan to fix it.', S.week.covered >= .5 && S.balance.date < S.week.from ? ' What you saved since your last bank balance shows here once you update it.' : '') : `The lowest point is ${usd(lowest.cash)} on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`, ' ', el('button', { type: 'button', class: 'link', onclick: () => sheet(`Your cash on ${when(lowest.date, { month: 'long', day: 'numeric' })}`, ...whyCash(R, lowest.date)()) }, 'Why this number?')),
       points.length > 1 ? lineChart(points, `Cash for the next three months. Lowest ${usd(lowest.cash)} on ${when(lowest.date)}`) : null,
@@ -699,12 +701,96 @@ function moneyCards() {
   const R = S.results, payday = R.flow.find((x) => x.in && x.date > S.today)?.date, end = payday ? plus(payday, -1) : R.cash.at(-1)?.date, at = R.cash.find((c) => c.date === end);
   const out = at ? cashLines(R, end).slice(1, -1).filter(([, v]) => v < 0) : [], leaving = -out.reduce((n, [, v]) => n + v, 0), week = weekPaid();
   const bills = S.cards.map((c) => [c, billOf(c)]).filter(([c, b]) => b || !c.closesDay).sort((a, b) => (a[1]?.due ?? '9').localeCompare(b[1]?.due ?? '9')), dollars = (x, c) => (c.currency === 'MXN' ? x / S.fx : x);
-  const soon = bills.filter(([, b]) => b && b.due <= plus(S.today, 31)), together = soon.reduce((n, [c, b]) => n + dollars(b.amount, c), 0), added = S.cards.filter((c) => c.spent >= .5 || (c.fromStatement && Math.abs(c.owed - S.debts.find((d) => d.name === c.debt).owed) >= 1));
+  const soon = bills.filter(([, b]) => b && b.due <= plus(S.today, 31)), together = soon.reduce((n, [c, b]) => n + dollars(b.amount, c), 0), added = S.cards.filter((c) => c.spent >= .5);
   return [
     at && payday ? card('w5 short', el('h2', { style: 'margin-bottom:4px' }, 'Leaves your bank'), said(`Before your next money in, on ${when(payday, { weekday: 'long', month: 'long', day: 'numeric' })}`), el('div', { style: 'margin:12px 0 6px' }, whyNumber(el('div', { class: 'big num' }, usd(leaving)), 'Leaves your bank', whyCash(R, end))), el('div', {}, out.map(([what, v, note]) => line([what, -v, note])), line([`Left on ${when(end)}`, at.cash, '', true]))) : null,
     bills.length ? card(at && payday ? 'w7' : '', el('h2', { style: 'margin-bottom:4px' }, 'Goes on your next card bills'), said('This stays in your bank until each bill is due.'), el('div', { style: 'margin:12px 0 6px' }, whyNumber(el('div', { class: 'big num' }, usd(together)), 'Card bills in the next month', () => [lines([...soon.map(([c, b]) => [c.debt, dollars(b.amount, c), `${b.known ? 'Due' : 'Estimated, due about'} ${when(b.due)}${S.both && c.currency !== S.main ? `, ${own(b.amount, c.currency)}` : ''}`]), ['Together', together, '', true]]), said('These are the amounts that avoid interest. They include installments and what you already bought.')]), el('div', { class: 'soft small num' }, `due by ${when(plus(S.today, 31))}, to avoid interest${week.card >= .5 ? `. You bought ${usd(week.card)} on cards this week` : ''}`)),
       el('div', {}, bills.map(([c, b]) => el('div', { class: 'row bill', style: 'padding:9px 0' }, b ? el('div', { class: 'date num' }, el('span', {}, when(b.due, { month: 'short' })), el('b', {}, when(b.due, { day: 'numeric' }))) : null, el('div', { class: 'grow' }, el('div', { style: 'font-weight:600' }, c.debt), el('div', { class: `small ${trouble(c) ? 'minus' : 'soft'}` }, trouble(c) ?? (!b ? 'Its dates are missing' : b.amount < 1 ? 'Nothing to pay so far' : b.known ? `Minimum ${own(b.minimum, c.currency)}` : c.next.revolving && b.planned ? `Your plan pays ${own(b.planned, c.currency)}. The rest adds interest` : c.last?.state === 'minimum' ? 'The last minimum is covered' : c.last?.state === 'paid' ? 'The last bill is paid' : 'Estimated'))), b ? el('div', { class: 'right num' }, el('div', { style: 'font-weight:650' }, `${b.known ? '' : 'about '}${own(b.amount, c.currency)}`), el('div', { class: 'soft small' }, other(b.amount, c.currency))) : null, el('button', { class: 'plain', 'aria-label': `${c.debt} bill`, onclick: () => (b ? cardDialog(c) : datesDialog(c)) }, b ? 'See' : 'Set')))),
-      added.length ? el('div', { class: 'note', style: 'margin-top:14px;background:var(--fill)' }, added.map((c) => el('div', { style: 'display:flex;gap:12px;align-items:center;justify-content:space-between;padding:4px 0' }, el('span', { class: 'small num' }, c.spent >= .5 ? `${c.debt}: ${own(c.spent, c.currency, true)} bought since ${when(c.balance)} is not in what you owe yet.` : `${c.debt}: your statement of ${when(c.balance)} makes it ${own(c.owed, c.currency)}.`), el('button', { class: 'plain', onclick: () => change({ do: 'owed', debt: c.debt, amount: c.owed }, `${c.debt} updated`) }, 'Update')))) : null) : null];
+      added.length ? el('div', { class: 'small soft num', style: 'margin-top:14px' }, 'Bought since the last balance, and already in what you owe: ', added.map((c) => `${c.debt} ${own(c.spent, c.currency, true)}`).join(', '), '.') : null) : null];
+}
+
+// ---------- where the week went
+let weekShown = null;
+const spentOn = (list) => { const by = new Map(); for (const e of list) by.set(e.category, (by.get(e.category) ?? 0) + (e.type === 'Money back' ? -1 : 1) * e.usd); return [...by].filter(([, v]) => v >= .005).sort((a, b) => b[1] - a[1]); };
+/** The categories with the most spending in a week. On Monday and Tuesday it opens on the week that just ended. */
+function weekCard() {
+  const now = S.week.from, into = Math.round((Date.parse(S.today) - Date.parse(now)) / 864e5), box = el('div');
+  const during = (from) => S.entries.filter((e) => e.date >= from && e.date <= plus(from, 6) && ['Spending', 'Money back'].includes(e.type));
+  weekShown ??= into <= 1 && during(plus(now, -7)).length ? 'last' : 'this';
+  function show() {
+    const from = weekShown === 'last' ? plus(now, -7) : now, list = during(from), all = spentOn(list), before = new Map(spentOn(during(plus(from, -7)))), total = all.reduce((n, [, v]) => n + v, 0), old = [...before.values()].reduce((n, v) => n + v, 0), top = all[0]?.[1] ?? 1;
+    const row = ([c, v]) => { const was = before.get(c) ?? 0, items = list.filter((e) => e.category === c).sort((a, b) => b.usd - a.usd); return el('button', { type: 'button', class: 'why', style: 'display:block;width:100%;margin-bottom:13px', 'aria-label': `${c}, ${usd(v)}. See the purchases`, onclick: () => sheet(`${c}, ${when(from)} to ${when(plus(from, 6))}`, lines([...items.map((e) => [e.what, e.type === 'Money back' ? -e.usd : e.usd, `${when(e.date)}${e.account ? `, ${shortName(e.account)}` : ''}`]), ['Together', v, '', true]])) },
+      el('div', { class: 'num', style: 'display:flex;justify-content:space-between;gap:10px;font-size:15px' }, el('span', {}, `${icons[c] ?? '•'} ${c}`), el('span', { style: 'white-space:nowrap' }, el('b', {}, usd(v)), old >= 1 ? el('span', { class: 'soft small' }, ` was ${usd(was)}`) : null)), el('div', { class: 'bar', style: 'height:8px;margin-top:5px' }, el('i', { style: `width:${v / top * 100}%` }))); };
+    const gap = total - old, title = weekShown === 'last' ? 'Where last week went' : into === 6 ? 'Where your week went' : 'Where this week is going';
+    box.replaceChildren(el('div', { class: 'head' }, el('div', {}, el('h2', {}, title), said(`${when(from)} to ${when(plus(from, 6))}`)), segment([['last', 'Last week'], ['this', 'This week']], weekShown, (k) => { weekShown = k; show(); }, 'Week')),
+      ...(all.length ? [el('div', { class: 'big num' }, usd(total)), el('div', { class: 'soft small num', style: 'margin-bottom:16px' }, old >= 1 && (weekShown === 'last' || into === 6) ? `${Math.abs(gap) < 1 ? 'The same as' : `${usd(Math.abs(gap))} ${gap > 0 ? 'more' : 'less'} than`} the week before` : `Most of it on ${all[0][0]}`), ...all.slice(0, 5).map(row), all.length > 5 ? said(`And ${usd(all.slice(5).reduce((n, [, v]) => n + v, 0))} in ${times(all.length - 5, 'more category', 'more categories')}.`) : null].filter(Boolean)
+        : [el('p', { class: 'soft', style: 'margin:0' }, weekShown === 'last' ? 'No purchases were added for that week. Add a screenshot of your cards’ activity and they show here.' : 'No purchases yet this week.')]));
+  }
+  show();
+  return S.entries.length ? card('', box) : null;
+}
+
+// ---------- subscriptions
+const everyWord = { week: 'week', month: 'month', year: 'year' }, soonWord = (iso) => { const n = Math.round((Date.parse(iso) - Date.parse(S.today)) / 864e5); return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`; };
+/** It will charge again. One that ends still can, before its last day. */
+const charges = (s) => !s.maybe && (s.state === 'active' || (s.state === 'ending' && s.next <= s.ended));
+const payer = (s) => (s.account ? shortName(s.account) : 'Account not known');
+const setSub = (s, more, text) => change({ do: 'sub', key: s.key, ...more }, text);
+/** The day before the next charge, and for a charge of today or tomorrow, now. */
+const cancelBy = (s) => (s.next <= plus(S.today, 1) ? 'Cancel it now, before it charges' : `Cancel by ${when(plus(s.next, -1), { weekday: 'short', month: 'short', day: 'numeric' })}`);
+function howToCancel(s) {
+  const link = s.link ?? `https://www.google.com/search?q=${encodeURIComponent(`how to cancel ${s.service} subscription`)}`;
+  popup(`Cancel ${s.name}`, [el('div', { class: 'num' }, el('b', {}, own(s.amount, s.currency, true)), ` is charged to ${payer(s)}, next about ${when(s.next, { weekday: 'long', month: 'long', day: 'numeric' })}. ${cancelBy(s)}.`),
+    s.how ? el('p', { style: 'margin:0' }, s.how) : null, el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', style: 'color:var(--accent);font-weight:650' }, s.link ? `Steps from ${s.service === 'Prime Video' ? 'Amazon' : s.service}` : 'Find the steps on the web'),
+    said('The app cannot cancel it for you. Do it on their site, then press the button. If it charges again, the app warns you, and you can dispute it with the card.')].filter(Boolean), 'I canceled it', saveAnd(() => ({ do: 'sub', key: s.key, ended: S.today }), `${s.name} is marked as canceled`), 'Close');
+}
+function changeSub(s) {
+  const [a, name] = field('Name', { required: true, maxLength: 60, value: s.name }), [b, every] = field('It charges every', {}, Object.entries(everyWord).map(([k, t]) => el('option', { value: k, selected: k === s.every }, t)));
+  popup(s.name, [el('div', { class: 'fields' }, a, b), said(`On the statement: ${s.charges[0].what}`), el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); setSub(s, { no: true }, `${s.name} is not in the list anymore`); } }, 'It is not a subscription')], 'Save', saveAnd(() => ({ do: 'sub', key: s.key, name: name.value, every: every.value }), 'Subscription saved'));
+}
+function subRow(s) {
+  const live = s.state === 'active' || s.state === 'ending', soon = charges(s) && s.next <= plus(S.today, 3), day = s.state === 'ending' && !charges(s) ? s.ended : live ? s.next : s.charges[0].date;
+  const text = s.again ? `Charged again on ${when(s.again)}, after you canceled it` : s.state === 'ending' ? `${charges(s) ? `Charges ${soonWord(s.next)}, and ends` : 'Paid until then, and ends'} ${when(s.ended)}` : s.state === 'canceled' ? `Canceled ${when(s.ended)}` : s.state === 'stopped' ? `Last charge ${when(s.charges[0].date)}. It is not on your newer statements` : `${s.guessed ? `Seen once, on ${when(s.charges[0].date)}. If it is monthly, it charges` : 'Charges'} ${soonWord(s.next)}. ${cancelBy(s)}`;
+  return el('div', { class: 'row', style: 'flex-wrap:wrap;row-gap:8px' }, el('div', { class: 'date num' }, el('span', {}, when(day, { month: 'short' })), el('b', {}, when(day, { day: 'numeric' }))),
+    el('div', { class: 'grow', style: 'flex:1 1 170px' }, el('div', { style: 'font-weight:650' }, s.name), el('div', { class: 'small' }, `💳 ${payer(s)}`), el('div', { class: `small ${s.again || soon ? 'minus' : 'soft'}` }, text)),
+    el('div', { class: 'right num' }, el('div', { style: 'font-weight:650' }, own(s.amount, s.currency, true)), el('div', { class: 'soft small' }, `a ${everyWord[s.every]}`)),
+    el('div', { class: 'subs', style: 'display:flex;gap:8px;flex-wrap:wrap' }, live ? el('button', { class: 'plain', onclick: () => howToCancel(s), 'aria-label': `How to cancel ${s.name}` }, 'How to cancel') : s.ended ? el('button', { class: 'plain', onclick: () => setSub(s, { ended: null }, `${s.name} is active again`), 'aria-label': `${s.name} is active` }, 'Still active') : null, s.again ? el('button', { class: 'plain', onclick: () => setSub(s, { ended: null }, `${s.name} is active again`) }, 'I kept it') : null,
+      el('button', { class: 'plain', 'aria-label': `Charges of ${s.name}`, onclick: () => sheet(`${s.name}, ${times(s.charges.length, 'charge')}`, el('div', { class: 'lines' }, s.charges.map((c) => el('div', { class: 'line' }, el('span', {}, when(c.date, { month: 'short', day: 'numeric', year: 'numeric' }), el('div', { class: 'soft small' }, c.what)), el('b', { class: 'num' }, own(c.amount, s.currency, true))))), said(`All on ${payer(s)}.`)) }, 'Charges'),
+      el('button', { class: 'plain', 'aria-label': `Change ${s.name}`, onclick: () => changeSub(s) }, 'Change')));
+}
+function subscriptions() {
+  const maybe = S.subs.filter((s) => s.maybe && s.state === 'active'), live = S.subs.filter((s) => !maybe.includes(s) && (s.state === 'active' || s.state === 'ending')), going = live.filter(charges), month = going.reduce((n, s) => n + s.monthly, 0), next = going[0], over = S.subs.filter((s) => !live.includes(s) && !maybe.includes(s));
+  if (!S.subs.length) return [card('', el('h2', {}, 'Subscriptions'), said('None yet. They show here once a statement, a screenshot or an entry has one. Use the category Subscriptions for the ones you type.'))];
+  const by = new Map(); for (const s of going) by.set(payer(s), [...(by.get(payer(s)) ?? []), s]);
+  return [card('w5 hero', el('div', { class: 'soft' }, 'Your subscriptions cost'), el('div', { class: 'big num', style: 'font-size:44px' }, usd(month)), el('div', { class: 'soft num' }, `a month, ${usd(month * 12)} a year`), next ? el('div', { style: 'margin-top:14px' }, `Next: ${next.name}, ${soonWord(next.next)}`) : null),
+    card('w7', el('h2', { style: 'margin-bottom:8px' }, 'By card or account'), [...by].map(([name, list]) => [name, list, list.reduce((n, s) => n + s.monthly, 0)]).sort((a, b) => b[2] - a[2]).map(([name, list, sum]) => el('div', { class: 'line' }, el('span', {}, name, el('div', { class: 'soft small' }, list.map((s) => s.name).join(', '))), el('b', { class: 'num' }, usd(sum))))),
+    live.length ? card('', el('h2', { style: 'margin-bottom:4px' }, 'Next charges'), said('The dates come from your past charges, so they can move by a day or two.'), el('div', { style: 'margin-top:8px' }, live.map(subRow))) : null,
+    maybe.length ? card('', el('h2', { style: 'margin-bottom:4px' }, 'Is it a subscription?'), said('It was charged once, and this company also sells single things. It is not in your total.'), maybe.map((s) => el('div', { class: 'row', style: 'flex-wrap:wrap' }, el('div', { class: 'grow', style: 'flex:1 1 170px' }, el('div', { style: 'font-weight:650' }, `${s.name}, ${own(s.amount, s.currency, true)}`), said(`${when(s.charges[0].date)}, ${payer(s)}`)), el('button', { class: 'plain', onclick: () => setSub(s, { every: 'month' }, `${s.name} is a subscription`) }, 'Yes, every month'), el('button', { class: 'plain', onclick: () => setSub(s, { no: true }, 'It counts as one purchase') }, 'No, one purchase')))) : null,
+    over.length ? card('', el('h2', { style: 'margin-bottom:8px' }, 'Canceled or stopped'), over.map(subRow)) : null];
+}
+/** On Today: what charges in the next three days, and what charged after it was canceled. */
+function subsCard() {
+  const list = S.subs.filter((s) => s.again || (charges(s) && s.next <= plus(S.today, 3)));
+  return list.length ? card('', el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap' }, el('div', { style: 'flex:1;min-width:220px' }, el('h2', { style: 'margin-bottom:4px' }, list.some((s) => s.again) ? 'A canceled subscription charged again' : `${times(list.length, 'subscription')} ${list.length === 1 ? 'charges' : 'charge'} soon`), el('div', { class: 'soft small num' }, list.map((s) => (s.again ? `${s.name}, ${own(s.amount, s.currency, true)} on ${when(s.again)}, ${payer(s)}` : `${s.name}, ${own(s.amount, s.currency, true)} ${soonWord(s.next)}, ${payer(s)}`)).join(' · '))), el('button', { class: 'main', onclick: () => openTab('subs') }, 'See and cancel'))) : null;
+}
+function openTab(to) { editing = null; page = to; location.replace(`#${to}`); draw(); scrollTo(0, 0); }
+
+/** Purchases without a category are sorted in the background, once for each new one. */
+let vague = '';
+function sortNew() {
+  const now = S.entries?.filter((e) => e.type === 'Spending' && e.category === 'Other').map((e) => `${e.row}${e.what}`).join('|') ?? '';
+  if (now === vague || S.openInExcel) return;
+  vague = now;
+  if (now) setTimeout(async () => {
+    try {
+      const { list, state } = await ask('sort'), names = [...new Map(list.map((x) => [x.what, x.category]))];
+      if (!list.length) return;
+      await turn; // A save that is on its way has the newer numbers.
+      S = busy ? S : state;
+      if (!$('#dialog').open && !document.activeElement?.closest?.('main input, main select')) draw();
+      toast(names.length < 3 ? `Sorted: ${names.map(([what, c]) => `${what} is ${c}`).join(', ')}` : `${times(list.length, 'purchase')} sorted into their categories`, true);
+    } catch { /* It tries again with the next purchase. */ }
+  }, 300);
 }
 
 // ---------- Installments
@@ -824,7 +910,7 @@ function goals() {
     const [ageLabel, age] = field('Your age', amountInput(r.age || '')), [atLabel, at] = field('Retire at', amountInput(r.at || 65)), [monthlyLabel, monthly] = field(`Monthly costs then${inWord(S.main)}`, { ...amountInput(mine || ''), placeholder: String(Math.round(S.living)) });
     popup('Retirement', [el('div', { class: 'fields' }, ageLabel, atLabel), monthlyLabel, said('In today’s money. Think of what you spend now, without the debts that will be gone.')], 'Save', saveAnd(() => ({ do: 'retire', age: readNumber(age.value), retireAt: readNumber(at.value), monthly: readNumber(monthly.value) / m }), 'Retirement goal updated'));
   };
-  const F = S.future, fund = F.target, cash = R.start, tiles = (value, note) => el('div', { class: 'three' }, eachCase((k, name, color) => el('div', { style: `--c:${color}` }, el('span', { class: 'soft small' }, name), el('b', { class: 'num' }, value(F.cases[k])), el('span', { class: 'soft small num' }, note(F.cases[k])))));
+  const F = S.future, fund = F.target, cash = S.balance.usd, tiles = (value, note) => el('div', { class: 'three' }, eachCase((k, name, color) => el('div', { style: `--c:${color}` }, el('span', { class: 'soft small' }, name), el('b', { class: 'num' }, value(F.cases[k])), el('span', { class: 'soft small num' }, note(F.cases[k])))));
   const whyFund = () => [lines([...F.costs.map((c) => [c.what, c.usd]), ['A month of costs', F.costs.reduce((n, c) => n + c.usd, 0), '', true], F.wishes.cost !== null && ['The amount you typed', F.cost], [`× ${times(F.wishes.months, 'month')}`, fund, '', true]]), said('Card payments are not included.')];
   const fundDialog = () => {
     const sum = F.costs.reduce((n, c) => n + c.usd, 0), [a, months] = field('How many months', amountInput(F.wishes.months)), [b, cost] = field(`Costs a month${inWord(S.main)}`, { ...amountInput(F.wishes.cost === null ? '' : Math.round(F.wishes.cost * m * 100) / 100), required: false, placeholder: String(Math.round(sum * m)) });
@@ -896,8 +982,8 @@ function standsOut() {
   const spent = (list) => list.reduce((n, e) => n + (e.type === 'Money back' ? -1 : e.type === 'Income' ? 0 : 1) * e.usd, 0), months = done.length ? done : seen.slice(-1), recent = real.filter((e) => months.includes(e.date.slice(0, 7))), over = times(months.length, 'month');
   const fees = spent(recent.filter((e) => e.category === 'Bank fees and interest'));
   if (fees * toMain() >= 1) out.push([`${usd(fees)} went to interest and bank fees in ${over}`, 'Paying cards in full, or the one with the highest interest first, brings this down. Debts shows the plan.']);
-  const subs = new Map(); for (const e of recent.filter((e) => e.category === 'Subscriptions' && e.type === 'Spending')) subs.set(e.what, e.usd);
-  if (subs.size) out.push([`${times(subs.size, 'subscription')}, about ${usd([...subs.values()].reduce((a, b) => a + b, 0))} a month`, `${[...subs.keys()].slice(0, 6).join(', ')}. Cancel the ones you do not use.`]);
+  const subs = S.subs.filter(charges);
+  if (subs.length) out.push([`${times(subs.length, 'subscription')}, about ${usd(subs.reduce((n, x) => n + x.monthly, 0))} a month`, el('span', {}, `${subs.slice(0, 6).map((x) => x.name).join(', ')}. `, el('button', { type: 'button', class: 'link', style: 'padding:0', onclick: () => openTab('subs') }, 'See each one, its card and how to cancel'))]);
   // The first month in the statements is often not complete, and bills have their own plan.
   const whole = done.filter((m) => m !== seen[0]), daily = [...new Set(real.filter((e) => e.limit).map((e) => e.category))];
   if (whole.length > 1) {
@@ -1133,7 +1219,7 @@ async function openReport() {
     d.showModal();
   } catch (e) { toast(e.message); }
 }
-const tabIcons = { today: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', plan: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4', debts: 'M3 6h18v12H3zM3 10h18M7 15h3', installments: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.9A9 9 0 0 1 20.1 8H16z', goals: 'M5 21V4h12l-2 4 2 4H5', history: 'M4 6h16M4 12h16M4 18h10' };
+const tabIcons = { today: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', plan: 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4', debts: 'M3 6h18v12H3zM3 10h18M7 15h3', installments: 'M12 3a9 9 0 1 0 9 9h-9zM16 3.9A9 9 0 0 1 20.1 8H16z', subs: 'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5', goals: 'M5 21V4h12l-2 4 2 4H5', history: 'M4 6h16M4 12h16M4 18h10' };
 
 // ---------- page
 function draw() {
@@ -1141,9 +1227,10 @@ function draw() {
   $('#hello').textContent = S.needsSetup ? 'All-in finance' : `Good ${hour < 12 ? 'morning' : hour < 19 ? 'afternoon' : 'evening'}${name ? `, ${name}` : ''}`;
   $('#date').textContent = when(S.today, { weekday: 'long', month: 'long', day: 'numeric' });
   $('#excel').hidden = !S.openInExcel; $('nav').hidden = !!S.needsSetup;
+  if (!S.needsSetup) sortNew();
   if (S.needsSetup) return $('#main').replaceChildren(el('div', { class: 'grid' }, setupPage().filter(Boolean)));
-  $('nav').replaceChildren(...Object.entries(pages).map(([k, t]) => el('button', { 'aria-current': k === page && !editing ? 'page' : null, onclick: () => { editing = null; page = k; location.replace(`#${k}`); draw(); scrollTo(0, 0); } }, el('i', { 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: tabIcons[k] }))), t)));
-  $('#main').replaceChildren(el('div', { class: 'grid' }, (editing ? editPage : { today: () => [...today(), backupCard()], plan, debts, installments, goals, history }[page])().filter(Boolean)));
+  $('nav').replaceChildren(...Object.entries(pages).map(([k, t]) => el('button', { 'aria-current': k === page && !editing ? 'page' : null, onclick: () => { editing = null; page = k; location.replace(`#${k}`); draw(); scrollTo(0, 0); } }, el('i', { 'aria-hidden': 'true' }, svg('svg', { viewBox: '0 0 24 24' }, svg('path', { d: tabIcons[k] }))), phone && k === 'subs' ? 'Subs' : t)));
+  $('#main').replaceChildren(el('div', { class: 'grid' }, (editing ? editPage : { today: () => [...today(), backupCard()], plan, debts, installments, subs: subscriptions, goals, history }[page])().filter(Boolean)));
 }
 async function refresh(first) {
   if (busy || uploading || editing || (S?.needsSetup && !first) || $('#dialog').open || $('#paper').open || (!first && document.activeElement?.closest?.('main input, main select'))) return;

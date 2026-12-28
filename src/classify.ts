@@ -1,4 +1,5 @@
 import type { Account, Currency, Kind, Transaction } from './types.ts';
+import { bestCategory } from './stores.ts';
 import { daysBetween, normalize } from './text.ts';
 
 export interface Rules {
@@ -135,7 +136,8 @@ export function classify(all: Transaction[], accounts: Account[], rules: Rules, 
     t.kind = t.amount < 0 || refund ? 'expense' : 'earning';
     const rule = (t.kind === 'expense' ? rules.expenses : rules.earnings).find((r) => hasWord(t.description, r.match));
     t.category = rule?.category ?? (t.kind === 'expense' ? 'Other' : 'Other income');
-    if (!rule && hasWord(t.description, rules.transferWords)) {
+    if (t.kind === 'expense') t.category = bestCategory(t.description, t.category);
+    if (!rule && ['Other', 'Other income'].includes(t.category) && hasWord(t.description, rules.transferWords)) {
       t.category = t.kind === 'expense' ? 'Sent to someone' : 'Received from someone';
       t.review = `Counted as ${t.kind === 'expense' ? 'spending' : 'income'}. If this went between your own accounts, add the other account's statement`;
     }

@@ -69,6 +69,16 @@ Bills, due dates and installments still come from statements. The code is in `ap
 
 The plan and the projections are estimates, not financial advice.
 
+## Balances, stores and subscriptions
+
+- **Every new expense moves the totals.** With a card it adds to what you owe in Debts, to the next bill and to the net worth. With a bank account it comes off "In the bank" and the net worth. Changing or removing it takes it back. Pick what you paid with: an entry without a card or account changes no balance.
+- "Update balance" and "What you owe now" start again from the number you type. The three-month cash chart still starts from the last balance you checked, because your normal living costs are in it already.
+- A payment that the card's own list shows lowers what you owe, once, also when you marked it in the app.
+- An expense split in months is an installment only when the statement says so, or when you press "Add a plan".
+- **Categories:** well-known stores are in `src/stores.ts`. A name it does not know stays in Other until you change it. Nothing is sent online. What you choose with "Change" wins and is remembered in `data/stores.json`. "Undo" on the message leaves the store alone.
+- **Where your week went:** on Today, the categories with the most spending. On Monday and Tuesday it shows the week that ended.
+- **Subscriptions:** the card each one is charged to, the next date, the day to cancel by, and the steps. The dates come from past charges. Press "I canceled it", and the app warns you if it charges again. It cannot cancel for you.
+
 ## Make it better for you
 
 Click "Improve this app" at the top of any screen and write what you need. Requests stay in `My finances/requests.json`, on your computer. The app does not change itself: it makes a prompt from what you wrote, and you paste it into [Claude Code](https://claude.com/claude-code), opened in this folder. `CLAUDE.md` tells Claude how to work here: what to solve first, how to test, and to leave your statements and amounts alone. When a request is solved, the answer shows in the same window.

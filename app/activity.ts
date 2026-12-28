@@ -2,6 +2,7 @@
 import type { Row, Word } from '../src/ocr.ts';
 import { accountFromFolder } from '../src/config.ts';
 import { classify, type KnownTransaction, type Rules } from '../src/classify.ts';
+import { LOOSE } from '../src/stores.ts';
 import type { Account, Transaction } from '../src/types.ts';
 import { type Item, type Line, pairs } from './match.ts';
 
@@ -156,7 +157,7 @@ export function ownerOf(shot: Shot, places: Place[], entries: Known[], learned: 
 // ---------- the lines, ready to save
 export type NewLine = { date: string; what: string; type: string; category: string; amount: number; currency: string };
 export type Group = Owner & { shots: number[]; lines: (NewLine & { state: 'new' | 'known' | 'maybe'; like?: string; about?: true; fills?: number })[] };
-type Context = { today: string; accounts: string[]; entries: Known[]; learned: Record<string, string>; rules: Rules; owner?: string; known?: KnownTransaction[]; fx: number };
+type Context = { today: string; accounts: string[]; entries: Known[]; learned: Record<string, string>; rules: Rules; owner?: string; known?: KnownTransaction[]; fx: number; mine?: (what: string) => string | null };
 
 const PAYMENT = /payment thank|thank you|autopay|gracias|su pago|su abono|pago tdc|pago.*tarjeta|pago recibido/;
 /** Money out is negative, as in the statements. On a card the plain numbers are purchases, and any sign marks money that came back. */
@@ -173,7 +174,7 @@ function usualCategory(line: { what: string; type: string }, entries: Known[]): 
   const first = wordsIn(line.what).find((w) => !['payment', 'pago', 'foreign', 'transaction', 'tarjeta', 'tienda', 'store', 'restaurant', 'servicio'].includes(w));
   if (!first || line.type !== 'Spending') return undefined;
   const count = new Map<string, number>();
-  for (const e of entries) if (e.type === line.type && wordsIn(e.what)[0] === first) count.set(e.category, (count.get(e.category) ?? 0) + 1);
+  for (const e of entries) if (e.type === line.type && e.category !== 'Other' && wordsIn(e.what)[0] === first) count.set(e.category, (count.get(e.category) ?? 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
@@ -200,10 +201,10 @@ export function gather(shots: Shot[], said: (string | null)[], c: Context): Grou
     for (const i of items.filter((x) => x.about)) if (items.some((x) => !x.about && x.amount === i.amount && x.sign === i.sign && wordsIn(x.what)[0] === wordsIn(i.what)[0] && x.date >= i.date && near(x.date, serial(i.date)) <= 7)) items.splice(items.indexOf(i), 1);
     items.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
     const account = places.find((p) => p.name === g.account)?.account ?? { ...accountFromFolder(shots[g.shots[0]!]!.mexico ? 'MX - card' : 'US - card') }, minus = items.some((i) => i.sign === '-');
-    const lines = items.map((i): Transaction => { const amount = signed(i, account, minus), usd = account.currency === 'MXN' ? amount / c.fx : amount; return { date: i.date, description: i.what.replace(/marketplace/i, 'mktpl'), amount, account: account.name, currency: account.currency, file: '', kind: 'expense', category: '', usd, mxn: usd * c.fx, ...(account.type === 'credit' && amount > 0 && PAYMENT.test(plain(i.what)) ? { tag: 'payment' as const } : {}) }; });
+    const lines = items.map((i): Transaction => { const amount = signed(i, account, minus), usd = account.currency === 'MXN' ? amount / c.fx : amount; return { date: i.date, description: i.what, amount, account: account.name, currency: account.currency, file: '', kind: 'expense', category: '', usd, mxn: usd * c.fx, ...(account.type === 'credit' && amount > 0 && PAYMENT.test(plain(i.what)) ? { tag: 'payment' as const } : {}) }; });
     classify(lines, [account], c.rules, c.owner, c.known);
     const made = lines.map((t, row) => ({ about: !!items[row]!.about, row, day: serial(t.date), date: t.date, what: items[row]!.what, amount: Math.abs(t.amount), currency: t.currency as string, usd: Math.abs(t.usd!), account: g.account ?? '', category: t.category, type: t.kind === 'earning' ? 'Income' : t.kind !== 'expense' ? 'Not counted' : t.amount > 0 ? 'Money back' : /^(Mortgage|Car payment|Loan payment)/.test(t.category) ? 'Loan payment' : 'Spending' }));
-    for (const m of made) m.category = usualCategory(m, c.entries) ?? m.category;
+    for (const m of made) if (LOOSE.has(m.category)) m.category = c.mine?.(m.what) ?? (m.category === 'Other' ? usualCategory(m, c.entries) : undefined) ?? m.category;
     const there = c.entries.map((e): Line => ({ ...e, id: String(e.row) })), sure = pairs(made, there, new Set(), (f) => f.certain), left = made.filter((m) => !sure.some((p) => p.typed === m));
     // The same amount on another account, or a few days apart, may be the same payment.
     const maybe = pairs(left, there.filter((e) => !sure.some((p) => p.line === e)), new Set(), (f) => /same/.test(f.why));
