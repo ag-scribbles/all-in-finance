@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { Row } from '../src/ocr.ts';
+import { sameNumber } from './activity.ts';
 
 export type Choice = { amount: number; label: string };
 /** `to` is where it goes: "bank", "debt:Gold card", "asset:House", or null when the person has to say. `key` is how the app remembers it. */
@@ -11,7 +12,7 @@ export type Place = { to: string; name: string; kind: Kind; account?: string };
 
 const plain = (t: string): string => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const MONEY = /(?<![\d.,])([-−–(]?\s?)(\$|MXN|USD|MX\$)?\s?([-−–]?)(\d{1,3}(?:[,\s]\d{3})+|\d+)([.,]\d{2})(?![\d%])(\))?/g;
-const LAST4 = /(?:[.•·*…x]{2,}|ending in|ending|terminacion|termina en|\bno\.?|#|[-–(])\s*[.•·*…]*\s*(\d{4})\b/;
+const LAST4 = /(?:[.•·*…x]{2,}|ending in|ending|terminacion|termina en|\bno\.?|#|[-–(])\s*[.•·*…]*\s*(\d{3,5})\b(?![.,]\d)/;
 const CARD = /credit card|\bcard\b|visa|mastercard|master card|tarjeta|credito\b|american express|\bamex\b|platinum|reward/, LOAN = /\bloan\b|mortgage|hipoteca|prestamo|infonavit|auto financ/;
 const ASSET = /401 ?\(?k|\bira\b|brokerage|invest|inversion|retirement|retiro|\bafore\b|portfolio|portafolio/, BANK = /checking|savings|cuenta|nomina|ahorro|debit/;
 const SKIP = /minim|statement balance|al corte|del corte|no generar|payment|pago|amount due|rewards? (balance|points)|cash ?back|puntos|points|interes|past due|pending|pendiente|scheduled|programad|deposit|spent|gast|today|\bhoy\b|gain|rendimiento/;
@@ -33,7 +34,8 @@ function moneyIn(text: string): { amounts: number[]; rest: string } {
   return { amounts, rest: rest.replace(/\s+/g, ' ').replace(/^[^\p{L}\d]+|[^\p{L}\d)]+$/gu, '').trim() };
 }
 
-export function findAccounts(rows: Row[], places: Place[], learned: Record<string, string> = {}): Found[] {
+/** `beside`: the picture has a list of transactions too, so only amounts that the screen calls a balance count. */
+export function findAccounts(rows: Row[], places: Place[], learned: Record<string, string> = {}, beside = false): Found[] {
   const lines = rows.map((r) => ({ ...r, ...moneyIn(r.text) })).map((r) => ({ ...r, label: plain(r.rest) }));
   const isHeader = (l: (typeof lines)[number]) => l.label.length > 3 && !roleOf(l.label) && (LAST4.test(l.label) || ((CARD.test(l.label) || LOAN.test(l.label) || ASSET.test(l.label) || BANK.test(l.label)) && !/s$/.test(l.label.split(' ').at(-1)!) || (BANK.test(l.label) && l.amounts.length > 0)));
   const blocks: { title: string[]; money: Money[] }[] = [{ title: [], money: [] }];
@@ -53,7 +55,7 @@ export function findAccounts(rows: Row[], places: Place[], learned: Record<strin
 
   const all = plain(rows.map((r) => r.text).join(' ')), top = plain(rows.slice(0, 6).map((r) => r.text).join(' ')), mexico = SPANISH.test(all);
   const found = blocks.flatMap((b, i): Found[] => {
-    const title = b.title.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim(), text = plain(title);
+    const title = b.title.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim(), text = plain(title).replace(/estados? de cuenta/g, '');
     const by = (role: Role) => b.money.find((m) => m.role === role), limit = by('limit'), free = by('free') ?? (limit ? by('ready') : undefined), balance = by('balance'), ready = by('ready');
     const kind: Kind = limit || free ? 'card' : ASSET.test(text) ? 'asset' : LOAN.test(text) ? 'loan' : BANK.test(text) ? 'bank' : CARD.test(text) ? 'card' : 'bank';
     const big = b.money.filter((m) => m.role === null && !m.label).sort((x, y) => y.height - x.height)[0];
@@ -62,10 +64,13 @@ export function findAccounts(rows: Row[], places: Place[], learned: Record<strin
     if (kind === 'card' && limit && free && (mexico || !balance) && limit.amount >= free.amount) { pick = { amount: Math.round((limit.amount - free.amount) * 100) / 100, label: 'Credit limit minus available credit' }; }
     else { const m = kind === 'bank' ? ready ?? balance ?? big : balance ?? big ?? (kind === 'card' ? undefined : ready); if (m) pick = { amount: m.amount, label: m.header || !m.label ? 'The amount of the account' : m.label }; }
     if (!pick && !b.money.some((m) => m.role)) return [];
+    if (beside && !balance && !(limit && free)) return [];
     if (pick) why = pick.label;
     const choices = [...(pick ? [pick] : []), ...b.money.filter((m) => m.role && m.amount !== pick?.amount).map((m) => ({ amount: m.amount, label: m.label || 'Another amount' }))].slice(0, 8);
     const last4 = LAST4.exec(text)?.[1], key = last4 ?? (text.replace(/[^a-z0-9 ]/g, '').slice(0, 40) || (i ? '' : 'screen'));
-    return [{ key, name: title || 'This screenshot', kind, mexico, amount: pick?.amount ?? null, why, choices, to: goesTo(kind, last4, `${text} ${b === blocks[0] || blocks.length === 2 ? top : ''}`, places, key ? learned[key] : undefined) }];
+    const to = goesTo(kind, last4, `${text} ${b === blocks[0] || blocks.length === 2 ? top : ''}`, places, key ? learned[key] : undefined, !BANK.test(text) && !by('ready'));
+    if (!pick && !to) return []; // Nothing to go by.
+    return [{ key, name: title || 'This screenshot', kind, mexico, amount: pick?.amount ?? null, why, choices, to }];
   });
   // What comes before the first account is the total of them all, unless there is nothing else.
   const real = blocks[0]!.money.length && found.length > 1 && found[0]!.name === (blocks[0]!.title.slice(0, 2).join(' ').replace(/\s+/g, ' ').trim() || 'This screenshot') ? found.slice(1) : found;
@@ -79,13 +84,13 @@ export function placesOf(state: { debts: { name: string; kind: string }[]; asset
 
 const COMMON = new Set(['card', 'credit', 'loan', 'bank', 'account', 'the', 'tarjeta', 'credito', 'banco', 'mexico']);
 const wordsOf = (t: string): string[] => plain(t).replace(/401 ?\(?k\)?/, 'k401').split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !COMMON.has(w) && !/^\d+$/.test(w));
-function goesTo(kind: Kind, last4: string | undefined, text: string, places: Place[], before: string | undefined): string | null {
+function goesTo(kind: Kind, last4: string | undefined, text: string, places: Place[], before: string | undefined, unsure = false): string | null {
   if (before && places.some((p) => p.to === before)) return before;
-  const numbered = last4 && places.find((p) => p.account?.includes(last4) || p.name.includes(last4));
+  const numbered = last4 && places.find((p) => sameNumber(last4, p.account ?? '') || sameNumber(last4, p.name));
   if (numbered) return numbered.to;
-  if (kind === 'bank') return 'bank';
+  if (kind === 'bank') return unsure ? null : 'bank'; // An amount alone can be anything, such as a plan of payments.
   // A card with another number is another card, however alike the names are.
-  const other = (p: Place) => last4 && /\d{4}(?!.*\d{4})/.test(p.account ?? '');
+  const other = (p: Place) => last4 && last4.length > 3 && /\d{4}(?!.*\d{4})/.test(p.account ?? '');
   const same = places.filter((p) => p.kind === kind && !other(p)), score = (p: Place) => new Set([...wordsOf(p.name), ...wordsOf(p.account ?? '')].filter((w) => text.replace(/401 ?\(?k\)?/, 'k401').includes(w))).size;
   const best = same.map((p) => ({ p, score: score(p) })).sort((a, b) => b.score - a.score);
   if (best[0]?.score && best[0].score > (best[1]?.score ?? 0)) return best[0].p.to;

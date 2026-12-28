@@ -2,7 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import type { Read } from './cards.ts';
-import { type Action, cardState, type Edit, editsFor, futureOf, Problem, results, stateOf, statementEdits, weekEdits } from './model.ts';
+import { type Action, cardState, type Edit, editsFor, futureOf, type PictureLine, pictureEdits, Problem, results, stateOf, statementEdits, weekEdits } from './model.ts';
 import { Workbook } from './workbook.ts';
 
 const UNDO = 30, BACKUPS = 30;
@@ -81,10 +81,10 @@ export class Store {
     return { added, matched };
   }
 
-  /** Several changes that are saved, and undone, as one. */
-  changeAll(actions: Action[]) {
-    if (!actions.length) throw new Problem('There is nothing to save.');
-    this.save(actions.map((a) => () => editsFor(this.book!, a, this.today())));
+  /** What the pictures say: transactions first, then balances. It is saved, and undone, as one. */
+  addPictures(actions: Action[], lines: PictureLine[] = [], fills: { row: number; account: string }[] = []) {
+    if (!actions.length && !lines.length && !fills.length) throw new Problem('There is nothing to save.');
+    this.save([() => pictureEdits(this.book!, lines, fills), ...actions.map((a) => () => editsFor(this.book!, a, this.today()))]);
     return this.state();
   }
 

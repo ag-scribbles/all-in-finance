@@ -538,6 +538,20 @@ export function statementEdits(book: Workbook, csv: string): { edits: Edit[]; ad
   return { edits, added: add.length, matched: joined.length };
 }
 
+export type PictureLine = { date: string; what: string; type: string; category: string; account: string; amount: number; currency: Currency };
+/** Lines read in screenshots, kept like typed ones, so the statement joins them later. `fills` are typed entries whose account is known now. */
+export function pictureEdits(book: Workbook, lines: PictureLine[], fills: { row: number; account: string }[]): Edit[] {
+  const items = itemsOf(book), fx = n(book.value('fx'));
+  let row = nextEntry(book);
+  return [
+    ...fills.map(({ row: r, account }) => { const item = items.find((x) => x.row === r); if (!item || item.account) throw new Problem('Those entries changed. Read the screenshot again.'); return { sheet: ENTRIES, cell: `E${r}`, value: textOf(account, 'the account') }; }),
+    ...lines.flatMap((l) => {
+      if (!['Income', 'Spending', 'Money back', 'Loan payment', 'Not counted'].includes(l.type)) throw new Problem('Pick a type.');
+      return newEntry(row++, { date: dateOf(l.date), what: textOf(String(l.what).replace(/^[\s=+\-@]+/, ''), 'what it was for'), type: l.type, category: textOf(l.category, 'a category'), account: String(l.account ?? '').slice(0, 80), amount: amountOf(l.amount), currency: currencyOf(l.currency), rate: fx, from: 'Screenshot' });
+    }),
+  ];
+}
+
 type Entry = Line & { from: string };
 function itemsOf(book: Workbook): Entry[] {
   return entryRows(book).map((row) => {

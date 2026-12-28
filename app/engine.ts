@@ -6,13 +6,14 @@ import { loadSettings, type Settings, saveSettings } from '../src/config.ts';
 import { loadRates } from '../src/fx.ts';
 import { type Answer, FILES, place, type Placed } from '../src/place.ts';
 import { readPicture } from '../src/ocr.ts';
-import { readStatements } from '../src/read.ts';
+import { readStatements, rulesOf } from '../src/read.ts';
+import { gather, knownFrom, learnedOwners, readActivity, type Shot } from './activity.ts';
 import { lastBackup, packed, restore } from './backup.ts';
 import { buildWorkbook, loanCategory } from './build.ts';
 import type { Read } from './cards.ts';
 import { draftOf } from './draft.ts';
 import { type Covered, statementsDue } from './due.ts';
-import { type Action, Problem } from './model.ts';
+import { type Action, type PictureLine, Problem } from './model.ts';
 import { changeRequests, loadRequests, promptFor } from './requests.ts';
 import { Rate } from './rate.ts';
 import { rebuild, setupNow } from './rebuild.ts';
@@ -151,14 +152,18 @@ function open(root: string, today: () => string, load: Load) {
     }
     if (path === 'screenshot') {
       const read = await readPicture(new Uint8Array(data)).catch((e: Error) => { console.error(e); throw new Problem('That picture could not be read. Use a PNG or JPG screenshot.'); });
-      const cards = store.cards(report<Read>('cards.json'));
-      return { found: findAccounts(read, placesOf(store.state(), cards), learnedScreens(root)) };
+      const { shot, rest } = readActivity(read, today()), cards = store.cards(report<Read>('cards.json'));
+      return { shot, found: findAccounts(rest, placesOf(store.state(), cards), learnedScreens(root), shot.items.length > 0) };
+    }
+    if (path === 'gather') {
+      const { shots, said } = json<{ shots: Shot[]; said: (string | null)[] }>(), state = store.state();
+      return gather(shots, said, { today: today(), accounts: state.accounts, entries: knownFrom(state.entries), learned: learnedScreens(root), rules: rulesOf(root), owner: settings.owner, known: settings.known, fx: state.fx });
     }
     if (path === 'accounts') {
-      const { list, said } = json<{ list: Action[]; said?: { key: string; to: string }[] }>();
+      const { list, lines, fills, said, shots, owners } = json<{ list: Action[]; lines?: PictureLine[]; fills?: { row: number; account: string }[]; said?: { key: string; to: string }[]; shots?: Shot[]; owners?: (string | null)[] }>();
       if (!Array.isArray(list) || list.some((a) => !['balance', 'owed', 'asset'].includes(a.do))) throw new Problem('That cannot be saved from a screenshot.');
-      store.changeAll(list);
-      learnScreens(root, said ?? []);
+      store.addPictures(list, lines, fills);
+      learnScreens(root, [...(said ?? []), ...learnedOwners(shots ?? [], owners ?? [])]);
       return now();
     }
     if (path === 'rate') {

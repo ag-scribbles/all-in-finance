@@ -49,6 +49,7 @@ input[type=range]{-webkit-appearance:none;appearance:none;height:8px;padding:0;b
 .chart{position:relative}.chart svg{display:block;width:100%;height:auto;overflow:visible}.chart text{fill:var(--soft);font-size:12px}.tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--card);padding:7px 11px;border-radius:10px;font-size:13px;white-space:nowrap;transform:translate(-50%,-100%);opacity:0;transition:opacity .1s;z-index:2}
 .key{display:flex;gap:18px;font-size:14px;color:var(--soft)}.key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}
 .months{display:grid;grid-template-columns:repeat(auto-fill,minmax(105px,1fr));gap:10px;margin-top:14px}
+.seen{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.seen:first-child{border-top:0}.seen .grow{flex:1;min-width:0}.seen input[type=checkbox]{width:22px;height:22px;flex:none;margin:1px 0 0;padding:0;accent-color:var(--accent);cursor:pointer}.seen .right{white-space:nowrap}.item select.pick{width:auto;max-width:170px;field-sizing:content;margin:0;padding:3px 8px;border-radius:999px;font-size:14px;color:var(--ink)}
 dialog{border:0;border-radius:24px;padding:26px;width:min(480px,calc(100vw - 32px));background:var(--card);color:var(--ink);box-shadow:0 20px 70px #0006}dialog::backdrop{background:#0b1f1880}dialog form{display:grid;gap:16px}.actions{flex-wrap:wrap;display:flex;gap:10px;justify-content:flex-end;align-items:center}
 #toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,120px);background:var(--ink);color:var(--card);border-radius:16px;padding:13px 20px;display:flex;gap:16px;align-items:center;transition:transform .3s;z-index:9;max-width:calc(100vw - 32px);visibility:hidden}#toast.show{transform:translate(-50%,0);visibility:visible}#toast button{background:none;border:0;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:0}
 #excel{max-width:1120px;margin:0 auto 18px;padding:0 24px}
@@ -475,7 +476,7 @@ function payment(item, withCash = true) {
     el('div', { class: 'right num' }, el('div', { class: income ? 'plus' : '', style: 'font-weight:650' }, `${income ? '+' : ''}${own(item.amount, item.currency)}`), el('div', { class: 'soft small' }, other(item.amount, item.currency))),
     el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(item.done), 'aria-label': `${item.what}, ${when(item.date)}: ${income ? 'arrived' : 'paid'}`, title: item.done ? 'Take the mark off' : income ? 'It arrived' : 'I paid it', onclick: () => (item.done ? change({ do: 'paid', row: item.row, paid: false }, `${item.what} is not marked anymore`) : payDialog(item)) }, '✓'));
 }
-// ---------- balances from screenshots
+// ---------- screenshots of bank apps: transactions and balances
 const isPicture = (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|heic)$/i.test(f.name);
 function screensButton() {
   const files = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const list = [...files.files]; files.value = ''; if (list.length) fromScreens(list); } });
@@ -491,55 +492,109 @@ async function picture(file) {
 }
 async function fromScreens(files) {
   if (uploading) return;
-  uploading = true; toast(files.length > 1 ? `Reading ${files.length} screenshots…` : 'Reading the screenshot…');
-  const shots = [];
-  try { for (const f of files) { const { canvas, png } = await picture(f), { found } = await ask('screenshot', png); shots.push({ canvas, found: found.length ? found : [{ key: '', name: 'This screenshot', kind: 'bank', amount: null, choices: [], to: null, mexico: false }] }); } }
-  catch (e) { return toast(e.message); } finally { uploading = false; }
+  uploading = true;
+  const shots = []; let groups;
+  try {
+    for (const f of files) { toast(files.length > 1 ? `Reading screenshot ${shots.length + 1} of ${files.length}…` : 'Reading the screenshot…'); const { canvas, png } = await picture(f); shots.push({ canvas, ...await ask('screenshot', png) }); }
+    groups = await ask('gather', { shots: shots.map((s) => s.shot), said: [] });
+  } catch (e) { return toast(e.message); } finally { uploading = false; }
   $('#toast').classList.remove('show');
-  screensDialog(shots);
+  screensDialog(shots, groups);
 }
-/** Nothing from a picture is saved before the person has checked it. */
-function screensDialog(shots) {
+const nameOfAccount = (a) => a.replace(/^(US|MX) - /, '');
+/** What the pictures say, account by account, like a statement. Nothing is saved before the person has seen it. */
+function screensDialog(shots, groups) {
+  const said = shots.map(() => null), edits = new Map(), money = el('div', { style: 'display:grid;gap:14px' }), balances = screenBalances(shots, () => count());
+  const see = (list) => el('details', {}, el('summary', { class: 'soft small', style: 'cursor:pointer' }, list.length > 1 ? `See the ${list.length} pictures` : 'See the picture'), list.map((i) => shots[i].canvas));
+  let rows = [], turn = 0;
+  function groupBox(g) {
+    const [pickLabel, pick] = field(g.account || g.sure ? 'It belongs to' : 'Which account is this?', { onchange: async () => {
+      if (pick.value === '?') return;
+      for (const i of g.shots) said[i] = pick.value;
+      const mine = ++turn; pick.disabled = true;
+      try { const next = await ask('gather', { shots: shots.map((s) => s.shot), said }); if (mine === turn) { groups = next; paint(); } } catch (e) { toast(e.message); pick.disabled = false; }
+    } }, [...(g.account || g.sure ? [] : [['?', 'Choose the account']]), ...S.accounts.map((a) => [a, nameOfAccount(a)]), ['', 'Another one, not in the list']].map(([v, t]) => el('option', { value: v, selected: v === (g.account ?? (g.sure ? '' : '?')) }, t)));
+    const settled = g.sure && g.account, change = el('button', { type: 'button', class: 'link', onclick: () => { pickLabel.style.display = ''; change.style.display = 'none'; pick.focus(); } }, 'Change'), fresh = g.lines.filter((l) => l.state !== 'known'), known = g.lines.filter((l) => l.state === 'known'), times = new Map();
+    pickLabel.style.display = settled ? 'none' : '';
+    if (!settled) change.style.display = 'none';
+    const said1 = g.account ? g.sure ? `✓ ${g.why}` : `${g.why} Is it right?` : g.sure ? 'They are saved without an account.' : 'The picture does not say which account it is. The app remembers your answer when the picture shows a number.';
+    const list = fresh.map((l) => {
+      const base = `${l.date}|${l.what}|${l.amount}`, k = `${base}|${times.get(base) ?? 0}`, was = edits.get(k) ?? {}, keep = (x) => edits.set(k, { ...edits.get(k), ...x }), back = l.type === 'Income' || l.type === 'Money back', moved = l.type === 'Not counted';
+      times.set(base, (times.get(base) ?? 0) + 1);
+      const on = el('input', { type: 'checkbox', checked: was.on ?? l.state === 'new', 'aria-label': `Add ${l.what}, ${own(l.amount, l.currency, true)}`, onchange: () => { keep({ on: on.checked }); count(); } });
+      const category = l.type === 'Spending' ? el('select', { 'aria-label': `Category of ${l.what}`, class: 'pick', onchange: () => keep({ category: category.value }) }, [...new Set([was.category ?? l.category, l.category, ...S.categories])].map((c) => el('option', { selected: c === (was.category ?? l.category) }, c))) : null;
+      rows.push({ l, g, on, category });
+      return el('div', { class: 'seen' }, on, el('div', { class: 'grow' }, el('div', { style: 'font-weight:600;overflow-wrap:anywhere' }, l.what), el('div', { class: 'soft small', style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, `${l.about ? 'around ' : ''}${when(l.date)}${category ? '' : ` · ${moved ? `${l.category}, not counted as spending` : l.type === 'Money back' ? 'Money back' : l.category}`}`, category), l.like ? el('div', { class: 'small', style: 'color:var(--bad)' }, `It may be this one, already in the app: ${l.like}`) : null), el('div', { class: `num right${back ? ' plus' : moved ? ' soft' : ''}`, style: 'font-weight:650' }, `${back ? '+' : ''}${own(l.amount, l.currency, true)}`));
+    });
+    return el('div', { class: 'item', style: 'margin:0;display:grid;gap:10px' },
+      el('div', {}, el('div', { style: 'display:flex;gap:12px;align-items:baseline;justify-content:space-between' }, el('div', { style: 'font-weight:700;font-size:18px;overflow-wrap:anywhere' }, g.account ? nameOfAccount(g.account) : g.sure ? 'Another account' : 'An account to choose'), change), el('div', { class: 'soft small' }, said1)),
+      pickLabel, list.length ? el('div', {}, list) : el('div', { class: 'small' }, 'Nothing new here.'),
+      known.length ? el('details', {}, el('summary', { class: 'soft small', style: 'cursor:pointer' }, `${known.length} already in the app, not added again`), el('div', { class: 'lines small', style: 'margin-top:6px' }, known.map((l) => el('div', { class: 'line' }, el('div', {}, l.what, el('div', { class: 'soft small' }, `${when(l.date)}${l.fills ? '. You typed it without an account, so this one is added to it.' : ''}`)), el('div', { class: 'right num' }, own(l.amount, l.currency, true)))))) : null, see(g.shots));
+  }
+  const chosen = () => rows.filter((r) => r.on.checked), fills = () => groups.flatMap((g) => g.lines.filter((l) => l.fills).map((l) => ({ row: l.fills, account: g.account })));
+  function count() {
+    const main = $('#dialog .main'); if (!main) return;
+    const n = chosen().length, b = balances.used(), parts = [n && `${groups.some((g) => g.lines.length) ? 'Add ' : ''}${n} ${n === 1 ? 'transaction' : 'transactions'}`, b && `${n ? 'save ' : 'Save '}${b === 1 ? 'the balance' : `${b} balances`}`].filter(Boolean);
+    main.textContent = parts.join(' and ') || (fills().length ? 'Save' : 'Done');
+  }
+  function paint() { rows = []; money.replaceChildren(...groups.map(groupBox)); count(); }
+  const blank = shots.flatMap((s, i) => (!s.shot.items.length && !s.found.length ? [i] : [])), any = groups.length || balances.box, one = shots.length === 1;
+  const news = groups.reduce((n, g) => n + g.lines.filter((l) => l.state !== 'known').length, 0);
+  const nothing = blank.length ? el('div', { class: 'item', style: 'margin:0;display:grid;gap:8px' }, el('div', { style: 'font-weight:650' }, one ? 'No transactions or balances were found' : `Nothing was found in ${blank.length} of the pictures`), el('div', { class: 'soft small' }, 'Use a screenshot of the list of transactions, with their dates and amounts, or of the screen with the balance of the account.'), see(blank)) : null;
+  paint();
+  popup(!any ? 'Nothing to add from here' : !groups.length ? 'Check your balances' : news ? `${news} new ${news === 1 ? 'transaction' : 'transactions'} found` : 'You are up to date', [
+    el('p', { class: 'soft small', style: 'margin:0' }, groups.length ? 'Read like a statement, on this device. When the real statement arrives, these are not counted twice.' : 'The pictures are read on this device. They are not kept or sent anywhere.'), money, balances.box, nothing], 'Done', async () => {
+    const add = chosen(), list = balances.list(), extra = fills();
+    if (add.some((r) => !r.g.account && !r.g.sure)) throw new Error('Choose the account of each list, so the app knows what you paid with.');
+    if (!add.length && !list.length && !extra.length) return;
+    S = await ask('accounts', { list, fills: extra, said: balances.said(), shots: shots.map((s) => s.shot), owners: said, lines: add.map(({ l, g, category }) => ({ date: l.date, what: l.what, type: l.type, category: category ? category.value : l.category, account: g.account ?? '', amount: l.amount, currency: l.currency })) });
+    draw(); toast([add.length && `${add.length} ${add.length === 1 ? 'transaction' : 'transactions'} added`, list.length && (list.length > 1 ? 'balances updated' : 'balance updated')].filter(Boolean).join(', ').replace(/^b/, 'B') || 'Saved', true);
+  });
+  count();
+}
+/** The balances of the pictures, for the window above. */
+function screenBalances(shots, changed) {
   const two = S.both !== false, places = [['bank', 'Money in the bank'], ...S.debts.map((d) => [`debt:${d.name}`, d.name]), ...S.assets.filter((a) => a.row > 5).map((a) => [`asset:${a.name}`, a.name])], seen = new Set();
+  const found = shots.flatMap((s) => s.found).filter((f) => { const again = f.key && f.key !== 'screen' && seen.has(f.key); seen.add(f.key); return !again; }); // An account that is in two pictures counts once.
+  if (!found.length) return { box: null, used: () => 0, list: () => [], said: () => [] };
   const [otherLabel, others] = field(`Money in other bank accounts, not in ${shots.length > 1 ? 'these pictures' : 'this picture'}${two ? `, in ${S.balance.currency === 'MXN' ? 'pesos' : 'dollars'}` : ''} (optional)`, { ...amountInput(), required: false, oninput: () => sum() });
   const total = el('div', { class: 'num', style: 'font-weight:650', role: 'status' }), items = S.upcoming.filter((u) => S.since.includes(u.row)), checks = items.map((u) => [u, el('input', { type: 'checkbox', checked: u.date < S.today })]);
-  const bank = el('div', { style: 'display:grid;gap:12px' }, otherLabel, total, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null);
-  // An account that is in two pictures counts once.
-  for (const s of shots) { const all = s.found; s.found = all.filter((f) => { const again = f.key && f.key !== 'screen' && seen.has(f.key); seen.add(f.key); return !again; }); s.again = all.length - s.found.length; }
-  const rows = shots.flatMap(({ found }) => found.map((f) => {
-    const [toLabel, to] = field('This is', { onchange: () => sum() }, [['', 'Choose the account'], ...places, ['skip', 'Do not use it']].map(([v, t]) => el('option', { value: v, selected: v === (f.to ?? '') }, t)));
+  const bank = el('div', { style: 'gap:12px' }, otherLabel, total, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null);
+  const rows = found.map((f) => {
+    const [toLabel, to] = field('This is', { onchange: () => sum() }, [['', 'Choose what it is'], ...places, ['skip', 'Do not use it']].map(([v, t]) => el('option', { value: v, selected: v === (f.to ?? '') }, t)));
     const [amountLabel, amount] = field('Balance', { ...amountInput(f.amount === null ? '' : f.amount.toFixed(2)), required: false, oninput: () => sum() });
     const [moneyLabel, money] = field('In', { onchange: () => sum() }, [['USD', 'Dollars'], ['MXN', 'Pesos']].map(([v, t]) => el('option', { value: v, selected: v === (f.mexico ? 'MXN' : 'USD') }, t)));
-    const hint = el('div', { class: 'soft small num' }), picks = f.choices.length > 1 ? el('div', { class: 'chips', style: 'margin:0' }, f.choices.map((c) => el('button', { type: 'button', class: 'num', style: 'font-size:13px;text-align:left', onclick: () => { amount.value = c.amount.toFixed(2); sum(); } }, `${c.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${c.label}`))) : null;
-    return { f, to, amount, money, moneyLabel, hint, box: el('div', { style: 'display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px' }, el('div', { style: 'font-weight:650;overflow-wrap:anywhere' }, f.name), el('div', { class: 'fields' }, toLabel, amountLabel, moneyLabel), picks, hint) };
-  }));
-  const bankRows = () => rows.filter((r) => r.to.value === 'bank'), inBank = (r) => { const x = readNumber(r.amount.value), c = S.balance.currency; return !two || r.money.value === c ? x : c === 'MXN' ? x * S.fx : x / S.fx; };
+    const hint = el('div', { class: 'soft small num' }), picks = f.choices.length > 1 ? el('details', {}, el('summary', { class: 'soft small', style: 'cursor:pointer' }, 'Use another amount of the picture'), el('div', { class: 'chips', style: 'margin:8px 0 0' }, f.choices.map((c) => el('button', { type: 'button', class: 'num', style: 'font-size:13px;text-align:left', onclick: () => { amount.value = c.amount.toFixed(2); sum(); } }, `${c.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${c.label}`)))) : null;
+    return { f, to, amount, money, amountLabel, moneyLabel, picks, hint, box: el('div', { class: 'item', style: 'margin:0;display:grid;gap:10px' }, el('div', { style: 'font-weight:700;overflow-wrap:anywhere' }, f.name), el('div', { class: 'fields' }, toLabel, amountLabel, moneyLabel), picks, hint) };
+  });
+  const used = () => rows.filter((r) => r.to.value !== 'skip'), bankRows = () => rows.filter((r) => r.to.value === 'bank'), inBank = (r) => { const x = readNumber(r.amount.value), c = S.balance.currency; return !two || r.money.value === c ? x : c === 'MXN' ? x * S.fx : x / S.fx; };
   const all = () => Math.round((bankRows().reduce((n, r) => n + inBank(r), 0) + (others.value.trim() ? readNumber(others.value) : 0)) * 100) / 100;
   function sum() {
     for (const r of rows) {
       const v = r.to.value, d = S.debts.find((x) => `debt:${x.name}` === v), a = S.assets.find((x) => x.row > 5 && `asset:${x.name}` === v);
+      r.amountLabel.style.display = v === 'skip' ? 'none' : ''; if (r.picks) r.picks.style.display = v === 'skip' ? 'none' : '';
       r.moneyLabel.style.display = v !== 'bank' || !two ? 'none' : ''; r.hint.textContent = d ? `The app says you owe ${own(d.owed, d.currency, true)} now.` : a ? `The app says ${own(a.amount, a.currency)} now.` : '';
     }
-    bank.hidden = !bankRows().length;
-    const t = all(); total.textContent = Number.isFinite(t) ? `Your bank balance will be ${own(t, S.balance.currency, true)}. Now it is ${own(S.balance.amount, S.balance.currency, true)}.` : 'Type the balance of each bank account.';
+    const whole = bankRows().length > 0 && bankRows().every((r) => r.amount.value.trim()); bank.style.display = whole ? 'grid' : 'none';
+    const t = all(); total.textContent = Number.isFinite(t) ? `Your bank balance will be ${own(t, S.balance.currency, true)}. Now it is ${own(S.balance.amount, S.balance.currency, true)}.` : 'Check the amounts above.';
+    if (box.isConnected) changed();
   }
+  const box = el('div', { style: 'display:grid;gap:14px' }, shots.some((s) => s.shot.items.length) ? el('h3', { style: 'margin:0' }, found.length > 1 ? 'Balances in the pictures' : 'A balance in the picture') : null, rows.map((r) => r.box), bank, shots.flatMap((s) => (s.found.length && !s.shot.items.length ? [el('details', {}, el('summary', { class: 'soft small', style: 'cursor:pointer' }, 'See the picture'), s.canvas)] : [])));
   sum();
-  let at = 0;
-  popup(shots.length > 1 ? 'Check what the screenshots say' : 'Check what the screenshot says', [el('p', { class: 'soft small', style: 'margin:0' }, 'The pictures are read on this device. They are not kept or sent anywhere.'), ...shots.map(({ canvas, found, again }) => { const mine = rows.slice(at, at += found.length); return el('div', { style: 'display:grid;gap:14px' }, el('details', {}, el('summary', { class: 'soft small' }, 'See the picture'), canvas), again ? el('div', { class: 'soft small' }, `${again === 1 ? 'One account' : `${again} accounts`} of this picture ${again === 1 ? 'is' : 'are'} in another one too, and ${again === 1 ? 'is' : 'are'} used once.`) : null, mine.map((r) => r.box)); }), bank], 'Save balances', async () => {
-    const used = rows.filter((r) => r.to.value !== 'skip'), list = [];
-    for (const r of used) {
-      if (!r.to.value) throw new Error(`Choose the account for “${r.f.name}”, or pick Do not use it.`);
-      if (!Number.isFinite(readNumber(r.amount.value))) throw new Error(`Type the balance of “${r.f.name}”.`);
-      if (r.to.value !== 'bank' && used.some((x) => x !== r && x.to.value === r.to.value)) throw new Error(`Two balances go to ${r.to.selectedOptions[0].textContent}. Keep one of them.`);
+  return { box, used: () => used().length, said: () => used().map((r) => ({ key: r.f.key, to: r.to.value })), list: () => {
+    const list = [];
+    for (const r of used()) {
+      if (!r.to.value) throw new Error(`Choose what “${r.f.name}” is, or pick Do not use it.`);
+      if (!Number.isFinite(readNumber(r.amount.value))) throw new Error(`Type the balance of “${r.f.name}”, or pick Do not use it.`);
+      if (r.to.value !== 'bank' && used().some((x) => x !== r && x.to.value === r.to.value)) throw new Error(`Two balances go to ${r.to.selectedOptions[0].textContent}. Keep one of them.`);
     }
-    if (!used.length) throw new Error('Choose an account for at least one balance.');
     if (bankRows().length) { if (!Number.isFinite(all())) throw new Error('Check the money in other bank accounts.'); list.push({ do: 'balance', amount: all(), paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }); }
-    for (const r of used) {
+    for (const r of used()) {
       const v = r.to.value, amount = readNumber(r.amount.value);
       if (v.startsWith('debt:')) list.push({ do: 'owed', debt: v.slice(5), amount }); else if (v.startsWith('asset:')) list.push({ do: 'asset', row: S.assets.find((a) => a.row > 5 && a.name === v.slice(6)).row, amount });
     }
-    S = await ask('accounts', { list, said: used.map((r) => ({ key: r.f.key, to: r.to.value })) }); draw(); toast(used.length > 1 ? `${used.length} balances updated` : 'Balance updated', true);
-  });
+    return list;
+  } };
 }
 function balanceDialog() {
   const [label, amount] = field(`Money in the bank now, all accounts together${inWord(S.balance.currency)}`, { ...amountInput(), placeholder: String(S.balance.amount) });
@@ -583,7 +638,7 @@ function statementsBox() {
     if (shots.length) { if ($('#dialog').open) $('#dialog').addEventListener('close', () => fromScreens(shots), { once: true }); else fromScreens(shots); }
   }
   status.id = 'filed';
-  return el('div', { style: 'margin-top:26px' }, el('h3', { style: 'margin-bottom:10px' }, 'Got a new statement or a screenshot?'), dropBox(read, 'pdfs', 'A statement goes to the folder of its month, and nothing is counted twice. A screenshot of your bank app updates your balances after you check them.', again, true), status,
+  return el('div', { style: 'margin-top:26px' }, el('h3', { style: 'margin-bottom:10px' }, 'Got a new statement or a screenshot?'), dropBox(read, 'pdfs', 'A statement goes to the folder of its month, and nothing is counted twice. A screenshot of your bank app works too: the app adds the transactions it shows, works out the card, and updates balances.', again, true), status,
     S.statements.length ? el('details', {}, el('summary', {}, 'When is the next one?'), el('div', { style: 'margin-top:8px' }, S.statements.map((d) => el('div', { class: 'row', style: 'padding:9px 0' }, el('div', { class: 'grow' }, shortName(d.account)), el('div', { class: 'right num small' }, d.missing ? el('b', {}, d.missing > 1 ? `${d.missing} to upload` : 'Ready') : `about ${when(d.from)}`)))), said('Estimated from the closing dates of your last statements.')) : null);
 }
 /** A card in the statements that the plan does not have. */

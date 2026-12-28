@@ -100,13 +100,27 @@ test('app: goals and entries can be changed and removed', () => {
 
 test('app: balances from screenshots are saved and undone together', () => {
   const { store } = open(), before = store.state(), card = before.debts.find((d) => d.kind === 'Card')!, fund = before.assets.find((a) => a.row > 5)!;
-  const after = store.changeAll([{ do: 'balance', amount: 777, paid: [], notPaid: [] }, { do: 'owed', debt: card.name, amount: 1234.5 }, { do: 'asset', row: fund.row, amount: 4321 }]);
+  const after = store.addPictures([{ do: 'balance', amount: 777, paid: [], notPaid: [] }, { do: 'owed', debt: card.name, amount: 1234.5 }, { do: 'asset', row: fund.row, amount: 4321 }]);
   assert.deepEqual([after.balance.amount, after.debts.find((d) => d.name === card.name)!.owed, after.assets.find((a) => a.row === fund.row)!.amount], [777, 1234.5, 4321]);
   // One wrong amount, and none is saved.
-  assert.throws(() => store.changeAll([{ do: 'balance', amount: 1, paid: [], notPaid: [] }, { do: 'owed', debt: 'Nobody', amount: 5 }]), /not in the Debts/);
+  assert.throws(() => store.addPictures([{ do: 'balance', amount: 1, paid: [], notPaid: [] }, { do: 'owed', debt: 'Nobody', amount: 5 }]), /not in the Debts/);
   assert.equal(store.state().balance.amount, 777);
   const back = store.undo();
   assert.deepEqual([back.balance.amount, back.debts.find((d) => d.name === card.name)!.owed], [before.balance.amount, card.owed]);
+});
+
+test('app: transactions from a screenshot are kept, and the statement joins them later', () => {
+  const { store } = open('2027-01-12'), start = store.state().entries.length;
+  store.change({ do: 'add', date: '2027-01-09', what: 'Tacos', type: 'Spending', category: 'Eating out', account: '', amount: 12.5, currency: 'USD' });
+  const typed = store.state().entries.find((e) => e.what === 'Tacos')!, line = { date: '2027-01-10', what: '=COFFEE', type: 'Spending', category: 'Eating out', account: 'US - Bank', amount: 4, currency: 'USD' as const };
+  const after = store.addPictures([], [line, { ...line, what: 'CARD PAYMENT', type: 'Not counted', category: 'Card payment', amount: 50 }], [{ row: typed.row, account: 'US - Bank' }]);
+  assert.equal(after.entries.length, start + 3);
+  assert.deepEqual(after.entries.filter((e) => ['COFFEE', 'Tacos'].includes(e.what)).map((e) => [e.account, e.from]).sort(), [['US - Bank', 'App'], ['US - Bank', 'Screenshot']]);
+  const csv = 'Date,Account,Description,Type,Category,Amount,Currency,USD,MXN,Check,File\r\n2027-01-10,US - Bank,COFFEE SHOP 12,expense,Eating out,-4,USD,-4,-72,,a.pdf\r\n2027-01-10,US - Bank,TACOS,expense,Eating out,-12.5,USD,-12.5,-225,,a.pdf\r\n2027-01-11,US - Bank,PAYMENT,transfer,Card payment,50,USD,50,900,,a.pdf\r\n';
+  assert.deepEqual(store.addStatements(csv), { added: 0, matched: 3 });
+  assert.throws(() => store.addPictures([], [{ ...line, amount: 0 }]), /amount/);
+  assert.throws(() => store.addPictures([], [], [{ row: typed.row, account: 'US - Other' }]), /changed/);
+  store.undo(); assert.equal(store.undo().entries.length, start + 1);
 });
 
 test('app: statement lines are added once, and typed ones are matched', () => {

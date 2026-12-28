@@ -49,7 +49,13 @@ It knows US dollars and Mexican pesos, in English.
 
 ## From a screenshot
 
-Screenshots of your bank app work too: drop them in the same place, or press "Use a screenshot" next to your bank balance. The app reads the text of the picture on this device, finds each account and its balance, and shows you what it found. Nothing is saved until you check it and press Save balances. The pictures are not kept. You tell it once which account a card is, and it remembers (`data/screenshots.json`). For Mexican cards that show a credit limit, what you owe is the limit minus the available credit, because their balance is only the open period. Screenshots update balances only. Bills, due dates and transactions still come from statements.
+Screenshots of your bank app work too: drop them in the same place, or press "Use a screenshot" next to your bank balance. The app reads the text of the picture on this device. Nothing is saved until you check it, and the pictures are not kept.
+
+**A list of transactions** is read like a statement: the day, the store, the amount, and a category for each one. The app works out which account or card paid, and says how it knows: the number on the screen, the name of the card, or payments that are on that account already. If it is not sure, it asks you, and it remembers the answer when the picture shows a number (`data/screenshots.json`). What is in the app already is not added again. If you typed a purchase without an account, the app adds the account to it. When the real statement arrives, its lines are joined to these, so nothing counts twice.
+
+**A balance** updates the money in the bank, what you owe, or what you own. For Mexican cards that show a credit limit, what you owe is the limit minus the available credit, because their balance is only the open period.
+
+Bills, due dates and installments still come from statements. The code is in `app/activity.ts` (transactions) and `app/screens.ts` (balances).
 
 ## Rules it follows
 
