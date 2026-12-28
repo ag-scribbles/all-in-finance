@@ -93,7 +93,7 @@ const $ = (s) => document.querySelector(s);
 const phone = window.phone ?? null, device = phone ? 'phone' : 'computer';
 if (phone) document.documentElement.classList.add('tabs');
 const pages = { today: 'Today', plan: 'Plan', debts: 'Debts', installments: 'Installments', subs: 'Subscriptions', goals: 'Goals', history: 'History' };
-const icons = { Groceries: '🛒', 'Eating out': '🌮', 'Gas and car': '⛽️', Shopping: '🛍️', 'Food delivery': '🛵', Subscriptions: '📺', Entertainment: '🎬', Health: '💊', Gifts: '🎁', 'Transport and travel': '✈️', 'Bills and utilities': '💡', Other: '✨', Salary: '💵', Bonus: '🎉', 'Stock plan sale': '📈', Rent: '🏠', Insurance: '🛡️', 'Convenience stores': '🥤', 'Bank fees and interest': '🏦' };
+const icons = { Groceries: '🛒', 'Eating out': '🌮', 'Gas and car': '⛽️', Shopping: '🛍️', 'Food delivery': '🛵', Subscriptions: '📺', Entertainment: '🎬', 'Paid or transferred': '💸', Health: '💊', Gifts: '🎁', 'Transport and travel': '✈️', 'Bills and utilities': '💡', Other: '✨', Salary: '💵', Bonus: '🎉', 'Stock plan sale': '📈', Rent: '🏠', Insurance: '🛡️', 'Convenience stores': '🥤', 'Bank fees and interest': '🏦' };
 let S, page = pages[location.hash.slice(1)] ? location.hash.slice(1) : 'today';
 let draft = { type: 'Spending', currency: null, category: 'Groceries' };
 
@@ -601,13 +601,13 @@ function screenBalances(shots, changed) {
 function balanceDialog() {
   const [label, amount] = field(`Money in the bank now, all accounts together${inWord(S.balance.currency)}`, { ...amountInput(), placeholder: String(S.balance.amount) });
   const items = S.upcoming.filter((u) => S.since.includes(u.row)), checks = items.map((u) => [u, el('input', { type: 'checkbox', checked: u.date < S.today })]);
-  popup('Update your bank balance', [label, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null], 'Save balance',
-    saveAnd(() => ({ do: 'balance', amount: readNumber(amount.value), paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }), 'Bank balance updated'));
+  popup('Update your bank balance', [label, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null, said('If it went down and no entry says why, the difference counts as spending. Then you can say if it paid a card.')], 'Save balance',
+    async () => { await saveAnd(() => ({ do: 'balance', amount: readNumber(amount.value), paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }), 'Bank balance updated')(); if (S.left?.length) scrollTo(0, 0); });
 }
 function today() {
   const R = S.results, soon = S.upcoming.filter((u) => (u.date >= S.today || (!u.done && S.since.includes(u.row))) && u.date <= plus(S.today, 16)), points = R.cash.filter((c) => c.date >= S.today).slice(0, 91);
   const lowest = points.reduce((a, b) => (b.cash < a.cash ? b : a), points[0] ?? { cash: 0, date: S.today }), old = Math.round((Date.parse(S.today) - Date.parse(S.balance.date)) / 864e5);
-  return [yearCard(), newCardsCard(), billsCard(), subsCard(), twinsCard(), statementsCard(), ring(), quickAdd(), weekCard(), ...moneyCards(), sendCard(),
+  return [yearCard(), newCardsCard(), billsCard(), subsCard(), leftCard(), twinsCard(), statementsCard(), ring(), quickAdd(), weekCard(), ...moneyCards(), sendCard(),
     card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), S.balance.since.length ? el('div', { class: 'soft small num', style: 'margin-top:4px' }, el('button', { type: 'button', class: 'link', onclick: () => sheet('In the bank', el('div', { class: 'lines' }, [['Your balance on ' + when(S.balance.date), S.balance.checked], ...S.balance.since.map((x) => [x.what, x.amount, when(x.date)]), ['In the bank now', S.balance.amount, '', true]].map(([what, x, note, sum]) => el('div', { class: `line${sum ? ' total' : ''}` }, el('span', {}, what, note ? el('div', { class: 'soft small' }, note) : null), el('b', { class: 'num' }, own(x, S.balance.currency, true))))), said('Purchases on credit cards are not here. They are in Debts until you pay the card.')) }, `${own(S.balance.checked, S.balance.currency, true)} that day, and ${times(S.balance.since.length, 'change')} since`)) : null, el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 22px' }, el('button', { class: 'plain', onclick: balanceDialog }, 'Update balance'), screensButton()),
       el('h2', { style: 'margin-bottom:4px' }, 'Coming up'), el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Tick what you paid or received.'), soon.length ? el('div', {}, soon.map((u) => payment(u))) : el('p', { class: 'soft' }, 'Nothing in the next two weeks.')),
     card('w7', el('h2', { style: 'margin-bottom:4px' }, 'Your cash, next three months'), el('p', { class: 'soft num', style: 'margin:0 0 14px' }, lowest.cash < 0 ? el('span', {}, el('b', { class: 'minus' }, `You would be ${usd(Math.abs(lowest.cash))} short on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`), ' Try a change in Plan to fix it.', S.week.covered >= .5 && S.balance.date < S.week.from ? ' What you saved since your last bank balance shows here once you update it.' : '') : `The lowest point is ${usd(lowest.cash)} on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`, ' ', el('button', { type: 'button', class: 'link', onclick: () => sheet(`Your cash on ${when(lowest.date, { month: 'long', day: 'numeric' })}`, ...whyCash(R, lowest.date)()) }, 'Why this number?')),
@@ -712,6 +712,26 @@ function moneyCards() {
 // ---------- where the week went
 let weekShown = null;
 const spentOn = (list) => { const by = new Map(); for (const e of list) by.set(e.category, (by.get(e.category) ?? 0) + (e.type === 'Money back' ? -1 : 1) * e.usd); return [...by].filter(([, v]) => v >= .005).sort((a, b) => b[1] - a[1]); };
+/** Money that left the bank without an entry. It is spending already, unless it paid a card. */
+function leftCard() {
+  const list = (S.left ?? []).map((g) => ({ ...g, e: S.entries.find((e) => e.row === g.row) })).filter((g) => g.e);
+  return list.length ? card('', el('h2', { style: 'margin-bottom:4px' }, 'Did this pay a card?'), said('Your bank balance went down and no entry says why. It counts as spending, paid or transferred, unless it paid a card.'), list.map(({ e, from, card: hint }) => el('div', { class: 'row', style: 'flex-wrap:wrap;row-gap:10px' }, el('div', { class: 'grow num', style: 'flex:1 1 200px' }, el('div', { style: 'font-weight:650' }, `${own(e.amount, e.currency, true)} left your bank`), said(`${from < e.date ? `Between ${when(from)} and ${when(e.date)}` : `On ${when(e.date)}`}${hint ? `. ${hint} went down by about the same` : ''}`)),
+    el('button', { class: hint ? 'main' : 'plain', onclick: () => toCardDialog(e, hint) }, 'It paid a card'), el('button', { class: 'plain', onclick: () => editDialog(e) }, 'Say what it was'), el('button', { class: hint ? 'plain' : 'main', onclick: () => change({ do: 'keep', row: e.row }, 'It counts as spending') }, 'It is spending')))) : null;
+}
+function toCardDialog(e, hint) {
+  const cards = S.debts.filter((d) => d.kind === 'Card'), box = el('div', { style: 'display:grid;gap:4px' }), [a, which] = field('Card', { onchange: () => show() }, cards.map((d) => el('option', { value: d.name, selected: d.name === hint }, d.name)));
+  const [b, amount] = field(`How much of it${e.currency === 'MXN' ? ', in pesos' : S.both === false ? '' : ', in dollars'}`, { ...amountInput(e.amount), oninput: () => show() }), line = (text, checked) => { const c = el('input', { type: 'checkbox', checked }); return [c, el('label', { class: 'switch' }, c, el('span', { class: 'num' }, text))]; };
+  let plan = null, included = null;
+  function show() {
+    const d = cards.find((x) => x.name === which.value), c = S.cards.find((x) => x.debt === d.name), next = S.upcoming.filter((u) => u.kind === 'Debt payment' && u.what === d.name && !u.done && u.date <= plus(e.date, 45)).sort((x, y) => x.date.localeCompare(y.date))[0], usdNow = readNumber(amount.value) * e.usd / e.amount;
+    plan = next ? [next, ...line(`This was the payment planned for ${when(next.date)}, ${own(next.amount, next.currency)}`, usdNow >= next.usd * .9)] : null;
+    included = c && c.balance === e.date ? line(`${own(c.owed, c.currency, true)} owed on this card already counts this payment`, hint === d.name) : null;
+    box.replaceChildren(...[plan?.[2], included?.[1]].filter(Boolean));
+  }
+  show();
+  popup('It paid a card', [el('div', { class: 'fields' }, a, b), box, said('It lowers what you owe and is not spending, because the purchases counted when you made them.')], 'Save', saveAnd(() => ({ do: 'toCard', row: e.row, debt: which.value, amount: readNumber(amount.value), plan: plan?.[1].checked ? plan[0].row : null, included: !!included?.[0].checked }), 'Counted as a card payment'));
+}
+
 /** The categories with the most spending in a week. On Monday and Tuesday it opens on the week that just ended. */
 function weekCard() {
   const now = S.week.from, into = Math.round((Date.parse(S.today) - Date.parse(now)) / 864e5), box = el('div');
@@ -971,7 +991,7 @@ function history() {
 function editDialog(e) {
   const [a, what] = field('What for', { required: true, value: e.what }), [b, amount] = field(`Amount${inWord(e.currency)}`, amountInput(e.amount)), [c, date] = field('Date', { type: 'date', required: true, value: e.date });
   const [d, type] = field('Type', {}, ['Income', 'Spending', 'Money back', 'Loan payment', 'Not counted'].map((t) => el('option', { selected: t === e.type }, t))), [f, category] = field('Category', {}, [...new Set([e.category, ...S.categories])].map((t) => el('option', { selected: t === e.category }, t)));
-  popup('Change entry', [a, el('div', { class: 'fields' }, b, c), el('div', { class: 'fields' }, d, f), el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'delete', row: e.row }, 'Entry removed'); } }, 'Remove this entry'), e.from === 'You, on the statement' ? el('div', { class: 'soft small' }, 'This was joined to a statement line with the same amount. ', el('button', { type: 'button', class: 'link', onclick: () => { $('#dialog').close(); act(async () => { S = await ask('change', { do: 'unmatch', row: e.row }); draw(); toast('Both count now'); }); } }, 'They are two different ones')) : null].filter(Boolean), 'Save',
+  popup('Change entry', [a, el('div', { class: 'fields' }, b, c), el('div', { class: 'fields' }, d, f), el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'delete', row: e.row }, 'Entry removed'); } }, 'Remove this entry'), e.type === 'Spending' && !S.cards.some((c) => c.account && c.account === e.account) && S.debts.some((d) => d.kind === 'Card') ? el('button', { type: 'button', class: 'link', style: 'justify-self:start', onclick: () => { $('#dialog').close(); toCardDialog(e, null); } }, 'It paid a card') : null, e.from === 'You, on the statement' ? el('div', { class: 'soft small' }, 'This was joined to a statement line with the same amount. ', el('button', { type: 'button', class: 'link', onclick: () => { $('#dialog').close(); act(async () => { S = await ask('change', { do: 'unmatch', row: e.row }); draw(); toast('Both count now'); }); } }, 'They are two different ones')) : null].filter(Boolean), 'Save',
     saveAnd(() => ({ do: 'edit', row: e.row, what: what.value, amount: readNumber(amount.value), currency: e.currency, date: date.value, type: type.value, category: category.value }), 'Entry changed'));
 }
 

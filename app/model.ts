@@ -1,7 +1,7 @@
 // What the app shows and what each button changes. The workbook is the only place where numbers are kept.
 import { createHash } from 'node:crypto';
 import { type Line, pairKey, pairs, side } from './match.ts';
-import { type Balance, type Card, cardsOf, type Notes, type Read, readNotes, type TypedPlan } from './cards.ts';
+import { type Balance, type Card, cardsOf, type Left, type Notes, type Read, readNotes, type TypedPlan } from './cards.ts';
 import { subscriptions, type SubEvery } from './subs.ts';
 import type { CanceledCharge } from '../src/classify.ts';
 import { LOOSE } from '../src/stores.ts';
@@ -29,6 +29,8 @@ export type Action =
   | { do: 'number'; name: 'fx' | 'pay' | 'living'; value: number }
   | { do: 'once'; row: number; count: boolean }
   | { do: 'owed'; debt: string; amount: number }
+  | { do: 'toCard'; row: number; debt: string; amount: number; plan?: number | null; included?: boolean }
+  | { do: 'keep'; row: number }
   | { do: 'sub'; key: string; name?: string; every?: SubEvery; ended?: string | null; no?: boolean }
   | { do: 'sort'; list: { row: number; category: string }[] }
   | { do: 'plan'; debt: string; month: number; amount: number | 'all' }
@@ -97,11 +99,17 @@ function newEntry(row: number, e: { date: number; what: string; type: string; ca
   return ENTRY_COLUMNS.map((c, i) => ({ sheet: ENTRIES, cell: `${c}${row}`, value: values[i]! }));
 }
 
-/** Puts "Entertainment" in the list of categories the first time it is used. It counts toward the weekly limit. */
+const LEFT = 'Paid or transferred';
+/** Puts the app's own categories in the list the first time they are used. They count toward the weekly limit. */
 function listed(book: Workbook, used: string[]): Edit[] {
-  const name = 'Entertainment', have = Array.from({ length: 60 }, (_, i) => s(book.get('Lists', `A${5 + i}`)));
-  const free = have.findIndex((x) => !x);
-  return !used.includes(name) || have.includes(name) || free < 0 ? [] : [{ sheet: 'Lists', cell: `A${5 + free}`, value: name }, { sheet: 'Lists', cell: `B${5 + free}`, value: 'Yes' }];
+  const have = Array.from({ length: 60 }, (_, i) => s(book.get('Lists', `A${5 + i}`))), edits: Edit[] = [];
+  for (const name of ['Entertainment', LEFT]) {
+    const free = have.findIndex((x) => !x);
+    if (!used.includes(name) || have.includes(name) || free < 0) continue;
+    have[free] = name;
+    edits.push({ sheet: 'Lists', cell: `A${5 + free}`, value: name }, { sheet: 'Lists', cell: `B${5 + free}`, value: 'Yes' });
+  }
+  return edits;
 }
 
 function dropEntry(book: Workbook, row: number): Edit[] {
@@ -164,7 +172,11 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
       if (!entryRows(book).includes(a.row)) throw new Problem('That entry is not there anymore.');
       if (!['Income', 'Spending', 'Money back', 'Loan payment', 'Not counted'].includes(a.type)) throw new Problem('Pick a type.');
       const values: [string, Value][] = [['A', dateOf(a.date)], ['B', textOf(a.what, 'what it was for')], ['C', a.type], ['D', textOf(a.category, 'a category')], ['F', amountOf(a.amount)], ['G', currencyOf(a.currency)]];
-      return values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value }));
+      const edits: Edit[] = values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value })), notes = notesOf(book), gap = notes.left?.find((g) => g.id === s(book.get(ENTRIES, `N${a.row}`)));
+      if (!gap) return edits;
+      // Named by the person. With another amount, date or type it is theirs, and later lines do not change it.
+      const was = cardEntry(book, a.row), own = Math.abs(was.amount - a.amount) >= 0.005 || was.day !== dateOf(a.date) || a.type !== 'Spending' || was.currency !== a.currency;
+      return [...edits, ...(own ? [{ sheet: ENTRIES, cell: `N${a.row}`, value: 'App' }] : []), saveNotes({ ...notes, left: notes.left!.flatMap(({ ask, ...g }) => (g.id !== gap.id ? [{ ...g, ...(ask ? { ask } : {}) }] : own ? [] : [g])) })];
     }
     case 'delete': {
       const id = s(book.get(ENTRIES, `O${a.row}`)); // Without the note, the next reading of the statements would add it again.
@@ -200,15 +212,25 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
     }
     case 'balance': {
       const edits = [named(book, 'cash_now', amountOf(a.amount, { zero: true, negative: true })), named(book, 'cash_date', now)];
-      const notes = notesOf(book);
-      edits.push(saveNotes({ ...notes, bank: { date: today, same: inBalance(book, notes, now) } }));
-      let row = nextEntry(book);
+      let notes = notesOf(book), row = nextEntry(book);
       for (const item of sinceBalance(book, now)) {
         if (a.paid.includes(item.row)) {
           edits.push({ sheet: 'Calendar', cell: `H${item.row}`, value: 'Yes' });
           edits.push(...newEntry(row++, { date: item.serial, what: item.what, ...asEntry(book, item), account: '', amount: round(item.amount), currency: item.currency, rate: fx, from: mark(item) }));
         } else if (a.notPaid.includes(item.row) && item.serial < now) edits.push({ sheet: 'Calendar', cell: `A${item.row}`, value: now });
       }
+      // What left the bank and nothing explains is spending: paid or transferred.
+      const marked = sinceBalance(book, now).filter((x) => a.paid.includes(x.row)).reduce((sum, x) => sum + (x.kind === 'Income' ? 1 : -1) * inCash(x.usd), 0);
+      const gone = round(n(book.value('cash_now')) + bankNow(book).change + marked - a.amount), currency = s(book.value('cash_now_cur')) as Currency;
+      if (gone >= (currency === 'MXN' ? 10 : 1)) {
+        const from = toDate(n(book.value('cash_date'))), open = (notes.left ?? []).find((g) => g.to === today && g.ask), old = open && leftRow(book, open);
+        const amount = round(gone + (old ? n(book.get(ENTRIES, `F${old}`)) : 0)), gap: Left = { id: old ? open!.id : `Balance ${today} ${row}`, from: old ? open!.from : from, to: today, amount, known: 0, ask: true };
+        gap.known = explained(book, notes, gap);
+        if (old) edits.push({ sheet: ENTRIES, cell: `F${old}`, value: amount });
+        else edits.push(...listed(book, [LEFT]), ...newEntry(row++, { date: now, what: LEFT, type: 'Spending', category: LEFT, account: '', amount, currency, rate: fx, from: gap.id }));
+        notes = { ...notes, left: [...(notes.left ?? []).filter((g) => g.id !== gap.id), gap].slice(-20) };
+      }
+      edits.push(saveNotes({ ...notes, bank: { date: today, same: inBalance(book, notes, now) } }));
       return edits;
     }
     case 'number': {
@@ -231,12 +253,41 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
       const rows = new Set(entryRows(book));
       return [...listed(book, a.list.map((x) => x.category)), ...a.list.map(({ row, category }) => { if (!rows.has(row)) throw new Problem('That entry is not there anymore.'); return { sheet: ENTRIES, cell: `D${row}`, value: textOf(category, 'a category') }; })];
     }
+    case 'keep': {
+      const id = s(book.get(ENTRIES, `N${a.row}`)), notes = notesOf(book);
+      return [saveNotes({ ...notes, left: notes.left?.map(({ ask, ...g }) => (g.id === id ? g : { ...g, ...(ask ? { ask } : {}) })) })];
+    }
+    case 'toCard': {
+      if (!entryRows(book).includes(a.row)) throw new Problem('That entry is not there anymore.');
+      const e = cardEntry(book, a.row), amount = amountOf(a.amount), from = s(book.get(ENTRIES, `N${a.row}`));
+      if (e.type !== 'Spending' && e.type !== 'Not counted') throw new Problem('Only money that went out can pay a card.');
+      if (amount > e.amount + 0.005) throw new Problem('It is more than the whole amount.');
+      if (!debtsOf(book).some((d) => d.name === a.debt && d.kind === 'Card')) throw new Problem('That card is not in the Debts sheet anymore.');
+      const plan = a.plan ? calendarRow(book, a.plan) : null, whole = amount > e.amount - 0.005, edits: Edit[] = [];
+      if (plan && (plan.what !== a.debt || plan.done)) throw new Problem('That payment is not in the calendar anymore.');
+      if (plan) edits.push({ sheet: 'Calendar', cell: `H${plan.row}`, value: 'Yes' });
+      let notes = notesOf(book);
+      const card = notes.cards.find((c) => c.debt === a.debt), sameDay = card?.balance?.date === toDate(e.day), gap = notes.left?.find((g) => g.id === from);
+      const paid = { date: e.day, what: a.debt, type: 'Not counted', category: 'Card payment', account: e.account, amount, currency: e.currency, rate: n(book.get(ENTRIES, `H${a.row}`)) || fx, from: plan ? mark(plan) : 'App' };
+      const last = nextEntry(book);
+      if (!whole) {
+        edits.push({ sheet: ENTRIES, cell: `F${a.row}`, value: round(e.amount - amount) }, ...newEntry(last, paid));
+        if (gap) notes = { ...notes, left: notes.left!.map((g) => (g === gap ? { ...g, amount: round(g.amount - amount) } : g)) };
+      } else if (e.typed && sameDay && !a.included) edits.push(...dropEntry(book, a.row), ...newEntry(last - 1, paid)); // At the end, so the balance of that day does not have it.
+      else edits.push(...[['B', paid.what], ['C', paid.type], ['D', paid.category], ...(e.typed && from !== JOINED && from !== ANSWERED ? [['N', paid.from]] : [])].map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value: value! })));
+      if (e.typed && sameDay && a.included) notes = { ...notes, cards: notes.cards.map((c) => (c === card ? { ...c, balance: { ...c.balance!, same: c.balance!.same + 1 } } : c)) };
+      if (whole && gap) notes = { ...notes, left: notes.left!.filter((g) => g !== gap) };
+      return [...edits, saveNotes(notes)];
+    }
     case 'owed': {
       const debt = debtsOf(book).find((d) => d.name === a.debt);
       if (!debt) throw new Problem('That debt is not in the Debts sheet anymore.');
       const value = amountOf(a.amount, { zero: true });
       const balance: Balance = { amount: value, date: today, same: entryRows(book).map((r) => cardEntry(book, r)).filter((e) => e.typed && e.day === now && cardOf(book, e) === debt.name).length };
-      return [{ sheet: 'Debts', cell: owedCell(book, debt, today), value }, ...(debt.kind === 'Card' ? [noteCard(book, debt.name, { balance })] : [])];
+      // It went down by what just left the bank, so that was probably its payment.
+      const notes = notesOf(book), fell = n(book.get('Debts', `F${debt.row}`)) - value;
+      const left = notes.left?.map((g) => { const row = g.ask && leftRow(book, g), usd = row ? n(book.get(ENTRIES, `I${row}`)) : 0, x = debt.currency === 'MXN' ? usd * fx : usd; return x && Math.abs(x - fell) <= x * 0.015 ? { ...g, card: debt.name } : g; });
+      return [{ sheet: 'Debts', cell: owedCell(book, debt, today), value }, ...(debt.kind === 'Card' ? [noteCard(book, debt.name, { balance }, { ...notes, left })] : [])];
     }
     case 'plan': {
       const debt = debtsOf(book).find((d) => d.name === a.debt);
@@ -312,9 +363,35 @@ function owedCell(book: Workbook, debt: ReturnType<typeof debtsOf>[number], toda
   return month ? `${columnLetters(3 + month)}${debt.block + 6}` : `D${debt.row}`;
 }
 
+const leftRow = (book: Workbook, g: Left): number | undefined => entryRows(book).find((r) => book.get(ENTRIES, `N${r}`) === g.id);
+/** What the entries of the bank accounts say about those days: money out, less money in. One typed on the last day is new, or was in the balance already. */
+function explained(book: Workbook, notes: Notes, g: Left): number {
+  const from = toSerial(g.from), to = toSerial(g.to), inBank = bankEntry(notes), peso = book.value('cash_now_cur') === 'MXN', fx = n(book.value('fx'));
+  return round(entryRows(book).map((r) => cardEntry(book, r)).filter((e) => (e.day > from || from === to) && (e.day < to || (e.day === to && !e.typed)) && e.day >= from && inBank(e))
+    .reduce((sum, e) => sum + throughBank(e) * (peso ? (e.currency === 'MXN' ? e.amount : e.amount * fx) : e.usd), 0));
+}
+/** 1 for money out of the bank, −1 for money in, and 0 for what stays between the person's accounts. */
+function throughBank(e: CardEntry): number {
+  if (e.type === 'Income' || e.type === 'Money back') return -1;
+  return e.type === 'Spending' || e.type === 'Loan payment' || (e.type === 'Not counted' && (e.category === 'Card payment' || /payment to .*card|pago (de )?(tarjeta|tdc)|credit crd/i.test(e.what))) ? 1 : 0;
+}
+/** One amount that later entries explained, in part or whole. */
+function leftEdits(book: Workbook, notes: Notes): Edit[] {
+  for (const g of notes.left ?? []) {
+    const row = leftRow(book, g), others = notes.left!.filter((x) => x !== g);
+    if (!row) return [saveNotes({ ...notes, left: others })];
+    const rest = round(Math.min(g.amount, Math.max(0, g.amount - (explained(book, notes, g) - g.known)))), now = n(book.get(ENTRIES, `F${row}`));
+    if (rest < 1) return [...dropEntry(book, row), saveNotes({ ...notes, left: others })];
+    if (Math.abs(rest - now) >= 0.01) return [{ sheet: ENTRIES, cell: `F${row}`, value: rest }];
+  }
+  return [];
+}
+
 /** What each card owes after its new purchases and payments. The day and the amount of the last balance stay, so removing an entry takes it back. */
 export function settleEdits(book: Workbook, read: Read[], today: string): Edit[] {
   if (Number(today.slice(0, 4)) > (n(book.get('Year', 'A1')) || Number(s(book.get('Year', 'A1'))))) return [];
+  const later = leftEdits(book, notesOf(book));
+  if (later.length) return later; // The rest comes in the next round.
   const debts = debtsOf(book), edits: Edit[] = [], cards = cardState(book, read, today), base = n(book.value('cash_date'));
   let notes = notesOf(book);
   const old = notes.bank && toSerial(notes.bank.date) === base;
@@ -350,8 +427,8 @@ function bankNow(book: Workbook) {
   // A payment of the plan that was marked is in the balance already.
   const marked = calendar(book).filter((x) => x.done && x.serial >= base);
   const since = all.filter((e) => e.day > base || today.includes(e)).flatMap((e) => {
-    const out = e.type === 'Spending' || e.type === 'Loan payment' || (e.type === 'Not counted' && e.category === 'Card payment');
-    if (!out && e.type !== 'Income' && e.type !== 'Money back') return [];
+    const way = throughBank(e), out = way > 0;
+    if (!way) return [];
     const i = marked.findIndex((x) => (x.kind === 'Income') === !out && Math.abs(x.serial - e.day) <= 5 && Math.abs(x.amount - e.amount) <= x.amount * 0.01 && x.currency === e.currency);
     if (i >= 0) { marked.splice(i, 1); return []; }
     const own = peso ? (e.currency === 'MXN' ? e.amount : e.amount * fx) : e.usd;
@@ -387,9 +464,9 @@ function saveNotes(notes: Notes): Edit {
   if (value.length > 32000) throw new Problem('There are too many installments. Remove the old ones first.');
   return { ...NOTES, value };
 }
-function noteCard(book: Workbook, debt: string, more: Partial<Card>): Edit {
+function noteCard(book: Workbook, debt: string, more: Partial<Card>, notes = notesOf(book)): Edit {
   if (!debtsOf(book).some((d) => d.name === debt && d.kind === 'Card')) throw new Problem('That card is not in the Debts sheet anymore.');
-  const notes = notesOf(book), card = { debt, ...notes.cards.find((c) => c.debt === debt), ...more };
+  const card = { debt, ...notes.cards.find((c) => c.debt === debt), ...more };
   return saveNotes({ ...notes, cards: [...notes.cards.filter((c) => c.debt !== debt), card] });
 }
 
@@ -566,6 +643,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
       retire: { age: n(goal('Your age')), at: n(goal('Age you want to retire')), monthly: n(goal('Monthly costs then')), goingIn: n(goal('Going in each month now')), have: n(goal('You have now')), need: n(goal('You need')), reach: n(goal('You would reach, at what goes in now')), add: n(goal('Add each month to get there')), times: n(goal('Years of costs to save')), growth: n(goal('Growth a year above inflation')) },
       own: Array.from({ length: GOALS.last - GOALS.first + 1 }, (_, i) => GOALS.first + i).filter((r) => s(book.get('Goals', `A${r}`))).map((r) => ({ row: r, name: s(book.get('Goals', `A${r}`)), target: n(book.get('Goals', `B${r}`)), saved: n(book.get('Goals', `C${r}`)), currency: s(book.get('Goals', `E${r}`)), by: day(book.get('Goals', `G${r}`)), each: n(book.get('Goals', `H${r}`)) })),
     },
+    left: (notesOf(book).left ?? []).flatMap((g) => { const row = g.ask && leftRow(book, g); return row ? [{ row, from: g.from, card: g.card ?? null }] : []; }),
     entries, twins: twins(book).map((p) => ({ typed: p.typed.row, line: p.line.row, why: p.fit.why })), categories: list('A'), accounts: list('D'),
   };
 }

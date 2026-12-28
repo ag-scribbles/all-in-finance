@@ -81,7 +81,7 @@ export class Store {
   closeWeeks(): void { if (!this.openInExcel) this.save(weekEdits(this.current(), this.today()), false); }
 
   /** Brings what the cards owe up to date, after a new day or a new statement. */
-  settle(): void { if (!this.openInExcel) this.save(settleEdits(this.current(), this.read(), this.today()), false); }
+  settle(): void { if (!this.openInExcel && settleEdits(this.current(), this.read(), this.today()).length) this.save([() => []], false); }
 
   addStatements(csv: string, mine?: (what: string) => string | null): { added: number; matched: number } {
     const { edits, added, matched } = statementEdits(this.current(), csv, mine);
@@ -109,8 +109,11 @@ export class Store {
         longer ||= edits.some((e) => e.sheet === 'Entries' && Number(e.cell.replace(/\D+/, '')) >= book.calculated);
         book.set(edits);
       }
-      const settled = settleEdits(book, this.read(), this.today()); // A purchase on a card is owed from now on.
-      if (settled.length) book.set(settled);
+      for (let i = 0; i < 30; i++) { // A purchase on a card is owed from now on.
+        const settled = settleEdits(book, this.read(), this.today());
+        if (!settled.length) break;
+        book.set(settled);
+      }
       const bytes = book.bytes();
       this.write(bytes, before);
       if (longer) this.load(bytes);

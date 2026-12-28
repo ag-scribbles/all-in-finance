@@ -10,7 +10,10 @@ export type Read = { account: string; closes: string; due?: string; full: number
 export type Balance = { amount: number; date: string; same: number };
 export type Card = { debt: string; account?: string; closes?: number; due?: number; balance?: Balance; bill?: { closes: string; due: string; full: number; minimum: number }; paid?: { closes: string; amount: number } };
 export type TypedPlan = Installment & { debt: string };
-export type Notes = { cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; subs?: Record<string, SubNote> };
+/** Money that left the bank between two balances, with no entry that says why. `known` is what the entries of those days
+ *  explained then, so a line that arrives later lowers it. `ask` is until the person says what it was. `card` is one that went down by the same. */
+export type Left = { id: string; from: string; to: string; amount: number; known: number; ask?: true; card?: string };
+export type Notes = { cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
 
 type Debt = { name: string; kind: string; currency: string; owed: number; rate: number };
 type Move = { debt: string; date: string; amount: number };

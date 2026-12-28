@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { sortStores, choose, chosen } from '../app/sorting.ts';
 import { subscriptions, type SubNote } from '../app/subs.ts';
+import { matchTransfers } from '../src/classify.ts';
 import { bestCategory } from '../src/stores.ts';
 import { open } from './plan.ts';
 
@@ -90,4 +91,61 @@ test('stores: sorting is one save, and adds the new category to the list', () =>
   const row = store.state().entries.at(-1)!.row, after = store.change({ do: 'sort', list: [{ row, category: 'Entertainment' }] });
   assert.equal(after.entries.at(-1)!.category, 'Entertainment'); assert.ok(after.categories.includes('Entertainment')); assert.ok(after.entries.at(-1)!.limit > 0);
   assert.equal(store.undo().entries.at(-1)!.category, 'Other');
+});
+
+const payments = () => { const { store } = open(); store.settle(); store.change({ do: 'card', debt: 'Gold card', account: 'MX - Card', closes: 3, due: 25 }); const owed = () => store.state().debts.find((d) => d.name === 'Gold card')!.owed; return { store, owed, now: store.state().balance.amount, fx: store.state().fx }; };
+const down = (amount: number) => ({ do: 'balance' as const, amount, paid: [], notPaid: [] });
+
+test('left: money that leaves the bank is spending, less what the entries say', () => {
+  const { store, now } = payments(), spent = store.state().week.spent;
+  store.change(buy('Lamp', 'US - Bank', 40));
+  const s = store.change(down(now - 100)), e = s.entries.at(-1)!;
+  assert.deepEqual([e.what, e.type, e.category], ['Paid or transferred', 'Spending', 'Paid or transferred']); near(e.amount, 60); near(s.balance.amount, now - 100); near(s.week.spent, spent + 100); assert.equal(s.left.length, 1);
+  near(store.change(down(now - 130)).entries.at(-1)!.amount, 90); assert.equal(store.state().left.length, 1); // The same day is one amount.
+  assert.equal(store.change({ do: 'keep', row: e.row }).left.length, 0);
+  assert.equal(store.change(down(now + 500)).entries.length, s.entries.length); // More money is not spending.
+});
+test('left: a payment of the plan that is ticked is not left over', () => {
+  const { store } = open(); store.settle();
+  const s = store.state(), due = s.upcoming.filter((u) => s.since.includes(u.row) && u.kind !== 'Income');
+  if (!due.length) return;
+  const sum = due.reduce((n, u) => n + u.usd, 0);
+  assert.equal(store.change({ do: 'balance', amount: s.balance.amount - sum, paid: due.map((u) => u.row), notPaid: [] }).left.length, 0);
+});
+test('left: what paid a card lowers its debt and is not spending', () => {
+  const { store, owed, now, fx } = payments(), was = owed(), spent = store.state().week.spent, bank = () => store.state().balance.amount;
+  const row = store.change(down(now - 100)).entries.at(-1)!.row;
+  store.change({ do: 'toCard', row, debt: 'Gold card', amount: 70 });
+  near(owed(), was - 70 * fx); near(store.state().week.spent, spent + 30); near(bank(), now - 100); near(store.state().entries.find((e) => e.row === row)!.amount, 30);
+  store.change({ do: 'toCard', row, debt: 'Gold card', amount: 30 });
+  near(owed(), was - 100 * fx); near(store.state().week.spent, spent); assert.equal(store.state().left.length, 0);
+  assert.throws(() => store.change({ do: 'toCard', row, debt: 'House', amount: 1 })); store.undo(); store.undo(); near(owed(), was);
+});
+test('left: a card that went down by the same is suggested, and is not lowered twice', () => {
+  const { store, owed, now, fx } = payments(), was = owed();
+  const row = store.change(down(now - 100)).entries.at(-1)!.row;
+  assert.equal(store.change({ do: 'owed', debt: 'Gold card', amount: was - 100 * fx }).left[0]!.card, 'Gold card');
+  store.change({ do: 'toCard', row, debt: 'Gold card', amount: 100, included: true }); near(owed(), was - 100 * fx);
+  store.change(buy('Vase', 'MX - Card', 50, { currency: 'MXN' })); near(owed(), was - 100 * fx + 50);
+});
+test('left: a planned card payment is ticked and the bank does not move', () => {
+  const { store, now } = payments(), plan = store.state().upcoming.find((u) => u.kind === 'Debt payment' && u.what === 'Gold card' && !u.done)!;
+  const row = store.change(down(now - 100)).entries.at(-1)!.row, s = store.change({ do: 'toCard', row, debt: 'Gold card', amount: 100, plan: plan.row });
+  assert.equal(s.upcoming.find((u) => u.row === plan.row)?.done ?? true, true); near(s.balance.amount, now - 100);
+});
+test('left: a line that arrives later takes its place, once', () => {
+  const { store, now } = payments(), spent = store.state().week.spent;
+  store.change(down(now - 100));
+  store.change(buy('Sent to Zed', 'US - Bank', 35)); // Typed after the balance, so it is a new one.
+  const lines = [{ date: '2027-01-04', what: 'Zed rent', type: 'Spending', category: 'Sent to someone', account: 'US - Bank', amount: 60, currency: 'USD' }];
+  store.addPictures([], lines as never); store.settle();
+  near(store.state().entries.find((e) => e.what === 'Paid or transferred')!.amount, 40); near(store.state().week.spent, spent + 135);
+  store.addPictures([], [{ ...lines[0]!, what: 'Zed two', amount: 40 }] as never); assert.equal(store.state().entries.some((e) => e.what === 'Paid or transferred'), false);
+});
+
+test('transfers: a store purchase is never a transfer, also when a payment of that size arrived', () => {
+  const t = (account: string, description: string, amount: number, currency: 'USD' | 'MXN', usd: number) => ({ date: '2026-11-10', account, description, amount, currency, usd, mxn: 0 }) as never;
+  const buy = t('US - A', 'Card purchase 11/10 zebra cinema', -50, 'USD', -50) as { kind?: string }, sent = t('US - A', 'Payment sent rmtly', -80, 'USD', -80) as { kind?: string };
+  matchTransfers([buy, sent, t('MX - B', 'Transferencia recibida', 1000, 'MXN', 50.5), t('MX - B', 'SPEI recibido', 1600, 'MXN', 80)] as never, { transferWords: ['transferencia', 'spei', 'rmtly'] } as never);
+  assert.deepEqual([buy.kind, sent.kind], [undefined, 'transfer']);
 });

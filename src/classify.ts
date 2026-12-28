@@ -45,7 +45,9 @@ export function matchTransfers(all: Transaction[], rules: Rules): void {
   const isCandidate = new Map(all.map((t) => [t, hasWord(t.description, rules.transferWords)]));
   const incoming = all.filter((t) => t.amount > 0);
   const used = new Set<Transaction>();
-  for (const out of all.filter((t) => t.amount < 0)) {
+  // A purchase in a store can have the size of a payment that arrived in the other currency.
+  const bought = (t: Transaction) => /^(recurring )?card purchase/i.test(t.description) && !isCandidate.get(t);
+  for (const out of all.filter((t) => t.amount < 0 && !bought(t))) {
     let best: { t: Transaction; score: number } | undefined;
     for (const t of incoming) {
       if (used.has(t) || t.account === out.account) continue;
