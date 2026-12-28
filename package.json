@@ -15,10 +15,12 @@
     "phone": "node phone/build.ts"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "fflate": "^0.8.4",
     "hyperformula": "3.5.0",
     "pdfjs-dist": "^6.5.438",
-    "read-excel-file": "^9.3.31"
+    "read-excel-file": "^9.3.31",
+    "tesseract.js-core": "^7.0.0"
   },
   "devDependencies": {
     "@noble/hashes": "^2.5.1",

@@ -47,6 +47,10 @@ To share the app, copy this folder **without** `My finances`. To start again, mo
 
 It knows US dollars and Mexican pesos, in English.
 
+## From a screenshot
+
+Screenshots of your bank app work too: drop them in the same place, or press "Use a screenshot" next to your bank balance. The app reads the text of the picture on this device, finds each account and its balance, and shows you what it found. Nothing is saved until you check it and press Save balances. The pictures are not kept. You tell it once which account a card is, and it remembers (`data/screenshots.json`). For Mexican cards that show a credit limit, what you owe is the limit minus the available credit, because their balance is only the open period. Screenshots update balances only. Bills, due dates and transactions still come from statements.
+
 ## Rules it follows
 
 - A purchase counts when you make it. Card payments and transfers between your own accounts are not spending.
@@ -72,4 +76,4 @@ Click "Improve this app" at the top of any screen and write what you need. Reque
 
 ## License
 
-Free software under the [GPLv3](LICENSE), without any warranty: anyone may use, change and share it, with its source code and under the same license. The workbook is calculated by [HyperFormula](https://hyperformula.handsontable.com), also under the GPLv3. The other parts (fflate, PDF.js, read-excel-file) are MIT or Apache 2.0.
+Free software under the [GPLv3](LICENSE), without any warranty: anyone may use, change and share it, with its source code and under the same license. The workbook is calculated by [HyperFormula](https://hyperformula.handsontable.com), also under the GPLv3. The other parts (fflate, PDF.js, read-excel-file, Tesseract) are MIT or Apache 2.0.

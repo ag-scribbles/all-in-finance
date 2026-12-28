@@ -7,7 +7,7 @@ if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.e
   open "https://nodejs.org/en/download"
   stop "All-in finance needs Node.js 22.18 or newer. Install it from the page that just opened, then open this again."
 fi
-if [ ! -d node_modules/hyperformula ]; then
+if [ ! -d node_modules/hyperformula ] || [ ! -d node_modules/tesseract.js-core ]; then
   echo "Getting ready. This happens only the first time and needs internet…"
   npm ci --omit=dev --no-audit --no-fund || stop "It could not be prepared. Check the internet connection and open this again."
 fi

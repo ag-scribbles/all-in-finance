@@ -8,7 +8,7 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules\hyperformula (
+if not exist node_modules\tesseract.js-core (
   echo Getting ready. This happens only the first time and needs internet...
   call npm ci --omit=dev --no-audit --no-fund
   if errorlevel 1 (

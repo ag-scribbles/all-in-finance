@@ -81,14 +81,26 @@ export class Store {
     return { added, matched };
   }
 
-  private save(edits: Edit[], undoable = true): void {
-    if (!edits.length) return;
+  /** Several changes that are saved, and undone, as one. */
+  changeAll(actions: Action[]) {
+    if (!actions.length) throw new Problem('There is nothing to save.');
+    this.save(actions.map((a) => () => editsFor(this.book!, a, this.today())));
+    return this.state();
+  }
+
+  private save(change: Edit[] | (() => Edit[])[], undoable = true): void {
+    if (!change.length) return;
+    const steps = typeof change[0] === 'function' ? (change as (() => Edit[])[]) : [() => change as Edit[]];
     this.checkClosed();
     const before = readFileSync(this.file), book = this.current();
     // A long list needs more rows than the ones being calculated.
-    const longer = edits.some((e) => e.sheet === 'Entries' && Number(e.cell.replace(/\D+/, '')) >= book.calculated);
+    let longer = false;
     try {
-      book.set(edits);
+      for (const step of steps) {
+        const edits = step(); // Each one starts from what the one before left.
+        longer ||= edits.some((e) => e.sheet === 'Entries' && Number(e.cell.replace(/\D+/, '')) >= book.calculated);
+        book.set(edits);
+      }
       const bytes = book.bytes();
       this.write(bytes, before);
       if (longer) this.load(bytes);

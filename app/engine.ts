@@ -5,6 +5,7 @@ import { join, relative, sep } from 'node:path';
 import { loadSettings, type Settings, saveSettings } from '../src/config.ts';
 import { loadRates } from '../src/fx.ts';
 import { type Answer, FILES, place, type Placed } from '../src/place.ts';
+import { readPicture } from '../src/ocr.ts';
 import { readStatements } from '../src/read.ts';
 import { lastBackup, packed, restore } from './backup.ts';
 import { buildWorkbook, loanCategory } from './build.ts';
@@ -15,6 +16,7 @@ import { type Action, Problem } from './model.ts';
 import { changeRequests, loadRequests, promptFor } from './requests.ts';
 import { Rate } from './rate.ts';
 import { rebuild, setupNow } from './rebuild.ts';
+import { findAccounts, learnedScreens, learnScreens, placesOf } from './screens.ts';
 import { checkSetup, type Countries, onlyCurrency, planYear, type Setup } from './setup.ts';
 import { localToday, Store } from './store.ts';
 
@@ -145,6 +147,18 @@ function open(root: string, today: () => string, load: Load) {
       store.change(action);
       if (action.do === 'unmatch') addLines(); // Brings back the bank's own line.
       if (action.do === 'number' && action.name === 'fx') rate.fix();
+      return now();
+    }
+    if (path === 'screenshot') {
+      const read = await readPicture(new Uint8Array(data)).catch((e: Error) => { console.error(e); throw new Problem('That picture could not be read. Use a PNG or JPG screenshot.'); });
+      const cards = store.cards(report<Read>('cards.json'));
+      return { found: findAccounts(read, placesOf(store.state(), cards), learnedScreens(root)) };
+    }
+    if (path === 'accounts') {
+      const { list, said } = json<{ list: Action[]; said?: { key: string; to: string }[] }>();
+      if (!Array.isArray(list) || list.some((a) => !['balance', 'owed', 'asset'].includes(a.do))) throw new Problem('That cannot be saved from a screenshot.');
+      store.changeAll(list);
+      learnScreens(root, said ?? []);
       return now();
     }
     if (path === 'rate') {

@@ -98,6 +98,17 @@ test('app: goals and entries can be changed and removed', () => {
   assert.deepEqual({ ...next[0]!, row: 0 }, { ...start[1]!, row: 0 });
 });
 
+test('app: balances from screenshots are saved and undone together', () => {
+  const { store } = open(), before = store.state(), card = before.debts.find((d) => d.kind === 'Card')!, fund = before.assets.find((a) => a.row > 5)!;
+  const after = store.changeAll([{ do: 'balance', amount: 777, paid: [], notPaid: [] }, { do: 'owed', debt: card.name, amount: 1234.5 }, { do: 'asset', row: fund.row, amount: 4321 }]);
+  assert.deepEqual([after.balance.amount, after.debts.find((d) => d.name === card.name)!.owed, after.assets.find((a) => a.row === fund.row)!.amount], [777, 1234.5, 4321]);
+  // One wrong amount, and none is saved.
+  assert.throws(() => store.changeAll([{ do: 'balance', amount: 1, paid: [], notPaid: [] }, { do: 'owed', debt: 'Nobody', amount: 5 }]), /not in the Debts/);
+  assert.equal(store.state().balance.amount, 777);
+  const back = store.undo();
+  assert.deepEqual([back.balance.amount, back.debts.find((d) => d.name === card.name)!.owed], [before.balance.amount, card.owed]);
+});
+
 test('app: statement lines are added once, and typed ones are matched', () => {
   const { store } = open('2027-01-12');
   store.change({ do: 'add', date: '2027-01-08', what: 'Lunch', type: 'Spending', category: 'Eating out', account: '', amount: 12.5, currency: 'USD' });

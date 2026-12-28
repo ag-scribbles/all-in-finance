@@ -475,6 +475,72 @@ function payment(item, withCash = true) {
     el('div', { class: 'right num' }, el('div', { class: income ? 'plus' : '', style: 'font-weight:650' }, `${income ? '+' : ''}${own(item.amount, item.currency)}`), el('div', { class: 'soft small' }, other(item.amount, item.currency))),
     el('button', { class: 'tick', role: 'checkbox', 'aria-checked': String(item.done), 'aria-label': `${item.what}, ${when(item.date)}: ${income ? 'arrived' : 'paid'}`, title: item.done ? 'Take the mark off' : income ? 'It arrived' : 'I paid it', onclick: () => (item.done ? change({ do: 'paid', row: item.row, paid: false }, `${item.what} is not marked anymore`) : payDialog(item)) }, '✓'));
 }
+// ---------- balances from screenshots
+const isPicture = (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp|heic)$/i.test(f.name);
+function screensButton() {
+  const files = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: () => { const list = [...files.files]; files.value = ''; if (list.length) fromScreens(list); } });
+  return el('span', {}, el('button', { type: 'button', class: 'plain', onclick: () => files.click() }, 'Use a screenshot'), files);
+}
+/** The picture in a size that is easy to read. It stays on this device. */
+async function picture(file) {
+  const url = await new Promise((yes, no) => { const r = new FileReader(); r.onload = () => yes(r.result); r.onerror = no; r.readAsDataURL(file); }), img = new Image();
+  await new Promise((yes, no) => { img.onload = yes; img.onerror = () => no(new Error(`${file.name}: this picture cannot be opened. Use a PNG or JPG screenshot.`)); img.src = url; });
+  const size = Math.min(Math.max(1, 1100 / img.width), 2000 / img.width, 7000 / img.height), canvas = el('canvas', { width: Math.round(img.width * size), height: Math.round(img.height * size), style: 'width:100%;border-radius:12px;margin-top:8px' });
+  const c = canvas.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); c.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return { canvas, png: await new Promise((done) => canvas.toBlob(done, 'image/png')) };
+}
+async function fromScreens(files) {
+  if (uploading) return;
+  uploading = true; toast(files.length > 1 ? `Reading ${files.length} screenshots…` : 'Reading the screenshot…');
+  const shots = [];
+  try { for (const f of files) { const { canvas, png } = await picture(f), { found } = await ask('screenshot', png); shots.push({ canvas, found: found.length ? found : [{ key: '', name: 'This screenshot', kind: 'bank', amount: null, choices: [], to: null, mexico: false }] }); } }
+  catch (e) { return toast(e.message); } finally { uploading = false; }
+  $('#toast').classList.remove('show');
+  screensDialog(shots);
+}
+/** Nothing from a picture is saved before the person has checked it. */
+function screensDialog(shots) {
+  const two = S.both !== false, places = [['bank', 'Money in the bank'], ...S.debts.map((d) => [`debt:${d.name}`, d.name]), ...S.assets.filter((a) => a.row > 5).map((a) => [`asset:${a.name}`, a.name])], seen = new Set();
+  const [otherLabel, others] = field(`Money in other bank accounts, not in ${shots.length > 1 ? 'these pictures' : 'this picture'}${two ? `, in ${S.balance.currency === 'MXN' ? 'pesos' : 'dollars'}` : ''} (optional)`, { ...amountInput(), required: false, oninput: () => sum() });
+  const total = el('div', { class: 'num', style: 'font-weight:650', role: 'status' }), items = S.upcoming.filter((u) => S.since.includes(u.row)), checks = items.map((u) => [u, el('input', { type: 'checkbox', checked: u.date < S.today })]);
+  const bank = el('div', { style: 'display:grid;gap:12px' }, otherLabel, total, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null);
+  // An account that is in two pictures counts once.
+  for (const s of shots) { const all = s.found; s.found = all.filter((f) => { const again = f.key && f.key !== 'screen' && seen.has(f.key); seen.add(f.key); return !again; }); s.again = all.length - s.found.length; }
+  const rows = shots.flatMap(({ found }) => found.map((f) => {
+    const [toLabel, to] = field('This is', { onchange: () => sum() }, [['', 'Choose the account'], ...places, ['skip', 'Do not use it']].map(([v, t]) => el('option', { value: v, selected: v === (f.to ?? '') }, t)));
+    const [amountLabel, amount] = field('Balance', { ...amountInput(f.amount === null ? '' : f.amount.toFixed(2)), required: false, oninput: () => sum() });
+    const [moneyLabel, money] = field('In', { onchange: () => sum() }, [['USD', 'Dollars'], ['MXN', 'Pesos']].map(([v, t]) => el('option', { value: v, selected: v === (f.mexico ? 'MXN' : 'USD') }, t)));
+    const hint = el('div', { class: 'soft small num' }), picks = f.choices.length > 1 ? el('div', { class: 'chips', style: 'margin:0' }, f.choices.map((c) => el('button', { type: 'button', class: 'num', style: 'font-size:13px;text-align:left', onclick: () => { amount.value = c.amount.toFixed(2); sum(); } }, `${c.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${c.label}`))) : null;
+    return { f, to, amount, money, moneyLabel, hint, box: el('div', { style: 'display:grid;gap:10px;border-top:1px solid var(--line);padding-top:14px' }, el('div', { style: 'font-weight:650;overflow-wrap:anywhere' }, f.name), el('div', { class: 'fields' }, toLabel, amountLabel, moneyLabel), picks, hint) };
+  }));
+  const bankRows = () => rows.filter((r) => r.to.value === 'bank'), inBank = (r) => { const x = readNumber(r.amount.value), c = S.balance.currency; return !two || r.money.value === c ? x : c === 'MXN' ? x * S.fx : x / S.fx; };
+  const all = () => Math.round((bankRows().reduce((n, r) => n + inBank(r), 0) + (others.value.trim() ? readNumber(others.value) : 0)) * 100) / 100;
+  function sum() {
+    for (const r of rows) {
+      const v = r.to.value, d = S.debts.find((x) => `debt:${x.name}` === v), a = S.assets.find((x) => x.row > 5 && `asset:${x.name}` === v);
+      r.moneyLabel.style.display = v !== 'bank' || !two ? 'none' : ''; r.hint.textContent = d ? `The app says you owe ${own(d.owed, d.currency, true)} now.` : a ? `The app says ${own(a.amount, a.currency)} now.` : '';
+    }
+    bank.hidden = !bankRows().length;
+    const t = all(); total.textContent = Number.isFinite(t) ? `Your bank balance will be ${own(t, S.balance.currency, true)}. Now it is ${own(S.balance.amount, S.balance.currency, true)}.` : 'Type the balance of each bank account.';
+  }
+  sum();
+  let at = 0;
+  popup(shots.length > 1 ? 'Check what the screenshots say' : 'Check what the screenshot says', [el('p', { class: 'soft small', style: 'margin:0' }, 'The pictures are read on this device. They are not kept or sent anywhere.'), ...shots.map(({ canvas, found, again }) => { const mine = rows.slice(at, at += found.length); return el('div', { style: 'display:grid;gap:14px' }, el('details', {}, el('summary', { class: 'soft small' }, 'See the picture'), canvas), again ? el('div', { class: 'soft small' }, `${again === 1 ? 'One account' : `${again} accounts`} of this picture ${again === 1 ? 'is' : 'are'} in another one too, and ${again === 1 ? 'is' : 'are'} used once.`) : null, mine.map((r) => r.box)); }), bank], 'Save balances', async () => {
+    const used = rows.filter((r) => r.to.value !== 'skip'), list = [];
+    for (const r of used) {
+      if (!r.to.value) throw new Error(`Choose the account for “${r.f.name}”, or pick Do not use it.`);
+      if (!Number.isFinite(readNumber(r.amount.value))) throw new Error(`Type the balance of “${r.f.name}”.`);
+      if (r.to.value !== 'bank' && used.some((x) => x !== r && x.to.value === r.to.value)) throw new Error(`Two balances go to ${r.to.selectedOptions[0].textContent}. Keep one of them.`);
+    }
+    if (!used.length) throw new Error('Choose an account for at least one balance.');
+    if (bankRows().length) { if (!Number.isFinite(all())) throw new Error('Check the money in other bank accounts.'); list.push({ do: 'balance', amount: all(), paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }); }
+    for (const r of used) {
+      const v = r.to.value, amount = readNumber(r.amount.value);
+      if (v.startsWith('debt:')) list.push({ do: 'owed', debt: v.slice(5), amount }); else if (v.startsWith('asset:')) list.push({ do: 'asset', row: S.assets.find((a) => a.row > 5 && a.name === v.slice(6)).row, amount });
+    }
+    S = await ask('accounts', { list, said: used.map((r) => ({ key: r.f.key, to: r.to.value })) }); draw(); toast(used.length > 1 ? `${used.length} balances updated` : 'Balance updated', true);
+  });
+}
 function balanceDialog() {
   const [label, amount] = field(`Money in the bank now, all accounts together${inWord(S.balance.currency)}`, { ...amountInput(), placeholder: String(S.balance.amount) });
   const items = S.upcoming.filter((u) => S.since.includes(u.row)), checks = items.map((u) => [u, el('input', { type: 'checkbox', checked: u.date < S.today })]);
@@ -485,7 +551,7 @@ function today() {
   const R = S.results, soon = S.upcoming.filter((u) => (u.date >= S.today || (!u.done && S.since.includes(u.row))) && u.date <= plus(S.today, 16)), points = R.cash.filter((c) => c.date >= S.today).slice(0, 91);
   const lowest = points.reduce((a, b) => (b.cash < a.cash ? b : a), points[0] ?? { cash: 0, date: S.today }), old = Math.round((Date.parse(S.today) - Date.parse(S.balance.date)) / 864e5);
   return [yearCard(), newCardsCard(), billsCard(), twinsCard(), statementsCard(), ring(), quickAdd(), ...moneyCards(), sendCard(),
-    card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), el('button', { class: 'plain', style: 'margin:14px 0 22px', onclick: balanceDialog }, 'Update balance'),
+    card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 22px' }, el('button', { class: 'plain', onclick: balanceDialog }, 'Update balance'), screensButton()),
       el('h2', { style: 'margin-bottom:4px' }, 'Coming up'), el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Tick what you paid or received.'), soon.length ? el('div', {}, soon.map((u) => payment(u))) : el('p', { class: 'soft' }, 'Nothing in the next two weeks.')),
     card('w7', el('h2', { style: 'margin-bottom:4px' }, 'Your cash, next three months'), el('p', { class: 'soft num', style: 'margin:0 0 14px' }, lowest.cash < 0 ? el('span', {}, el('b', { class: 'minus' }, `You would be ${usd(Math.abs(lowest.cash))} short on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`), ' Try a change in Plan to fix it.', S.week.covered >= .5 && S.balance.date < S.week.from ? ' What you saved since your last bank balance shows here once you update it.' : '') : `The lowest point is ${usd(lowest.cash)} on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`, ' ', el('button', { type: 'button', class: 'link', onclick: () => sheet(`Your cash on ${when(lowest.date, { month: 'long', day: 'numeric' })}`, ...whyCash(R, lowest.date)()) }, 'Why this number?')),
       points.length > 1 ? lineChart(points, `Cash for the next three months. Lowest ${usd(lowest.cash)} on ${when(lowest.date)}`) : null,
@@ -501,6 +567,8 @@ function statementsBox() {
   const status = el('div', { role: 'status', style: 'text-align:left' }), again = el('button', { class: 'link', onclick: () => read([]) }, phone ? 'Read my statements again' : 'Read the statements folder');
   async function read(list) {
     if (uploading) return;
+    const shots = list.filter(isPicture);
+    if (shots.length) { list = list.filter((f) => !isPicture(f)); if (!list.length) return fromScreens(shots); }
     status.replaceChildren(); again.disabled = true;
     if (list.length && !(await uploadAll(list, status)).some((r) => r.state === 'filed')) { again.disabled = false; return; }
     const note = said('Reading all your statements…'); status.append(note);
@@ -512,9 +580,10 @@ function statementsBox() {
       if (r.problems.length) popup('Some files need a look', [el('div', {}, `${parts}.`), ...r.problems.map((p) => el('div', { class: 'note small' }, p))], 'OK', async () => {}, null); else { toast(parts, r.added + r.matched > 0); if (S.twins.length) twinDialog(S.twins[0]); }
     });
     note.remove(); again.disabled = false;
+    if (shots.length) { if ($('#dialog').open) $('#dialog').addEventListener('close', () => fromScreens(shots), { once: true }); else fromScreens(shots); }
   }
   status.id = 'filed';
-  return el('div', { style: 'margin-top:26px' }, el('h3', { style: 'margin-bottom:10px' }, 'Got a new statement?'), dropBox(read, 'pdfs', 'It goes to the folder of its month. What you typed is not counted twice. If the app is not sure, it asks you.', again), status,
+  return el('div', { style: 'margin-top:26px' }, el('h3', { style: 'margin-bottom:10px' }, 'Got a new statement or a screenshot?'), dropBox(read, 'pdfs', 'A statement goes to the folder of its month, and nothing is counted twice. A screenshot of your bank app updates your balances after you check them.', again, true), status,
     S.statements.length ? el('details', {}, el('summary', {}, 'When is the next one?'), el('div', { style: 'margin-top:8px' }, S.statements.map((d) => el('div', { class: 'row', style: 'padding:9px 0' }, el('div', { class: 'grow' }, shortName(d.account)), el('div', { class: 'right num small' }, d.missing ? el('b', {}, d.missing > 1 ? `${d.missing} to upload` : 'Ready') : `about ${when(d.from)}`)))), said('Estimated from the closing dates of your last statements.')) : null);
 }
 /** A card in the statements that the plan does not have. */
@@ -790,9 +859,9 @@ let uploading = false;
 // A phone does not know files such as .qfx, and would not let the person pick them. The app checks the kind anyway.
 const TYPES = '.pdf,.csv,.xlsx,.ofx,.qfx,.qbo,.txt,.tsv';
 /** A place to drop files. */
-function dropBox(use, id, text, extra) {
-  const files = el('input', { type: 'file', accept: phone ? '' : TYPES, multiple: true, hidden: true, onchange: () => { const list = [...files.files]; files.value = ''; use(list); } });
-  const box = el('div', { class: 'drop' }, el('div', { style: 'font-weight:650' }, phone ? 'Pick the files from your phone' : 'Drop your files here'), el('div', { class: 'soft small', style: 'margin:4px auto 14px;max-width:460px' }, text), el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap' }, el('button', { type: 'button', class: 'main', id, onclick: () => files.click() }, 'Choose files'), extra), files, el('div', { class: 'soft small', style: 'margin-top:12px' }, 'PDF, CSV, Excel, OFX, QFX or QBO'));
+function dropBox(use, id, text, extra, pictures) {
+  const files = el('input', { type: 'file', accept: phone ? '' : pictures ? `${TYPES},image/*` : TYPES, multiple: true, hidden: true, onchange: () => { const list = [...files.files]; files.value = ''; use(list); } });
+  const box = el('div', { class: 'drop' }, el('div', { style: 'font-weight:650' }, phone ? 'Pick the files from your phone' : 'Drop your files here'), el('div', { class: 'soft small', style: 'margin:4px auto 14px;max-width:460px' }, text), el('div', { style: 'display:flex;gap:16px;align-items:center;justify-content:center;flex-wrap:wrap' }, el('button', { type: 'button', class: 'main', id, onclick: () => files.click() }, 'Choose files'), extra), files, el('div', { class: 'soft small', style: 'margin-top:12px' }, `PDF, CSV, Excel, OFX, QFX or QBO${pictures ? '. PNG or JPG for screenshots' : ''}`));
   box.ondragover = (e) => { e.preventDefault(); box.classList.add('over'); }; box.ondragleave = () => box.classList.remove('over');
   box.ondrop = (e) => { e.preventDefault(); box.classList.remove('over'); if (e.dataTransfer.files.length) use([...e.dataTransfer.files]); };
   return box;
