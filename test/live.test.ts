@@ -149,3 +149,63 @@ test('transfers: a store purchase is never a transfer, also when a payment of th
   matchTransfers([buy, sent, t('MX - B', 'Transferencia recibida', 1000, 'MXN', 50.5), t('MX - B', 'SPEI recibido', 1600, 'MXN', 80)] as never, { transferWords: ['transferencia', 'spei', 'rmtly'] } as never);
   assert.deepEqual([buy.kind, sent.kind], [undefined, 'transfer']);
 });
+
+const LOAN = 'House loan';
+const paying = (day = '2027-01-05') => {
+  const { store } = open(); store.settle();
+  store.change({ do: 'card', debt: 'Gold card', account: 'MX - Card', closes: 3, due: 25 });
+  const see = () => { const s = store.state(), d = (name: string) => s.debts.find((x) => x.name === name)!.owed; return { bank: s.balance.amount, gold: d('Gold card'), house: d(LOAN), worth: s.results.worth, spent: s.week.spent, low: s.results.low.cash, entries: s.entries.length }; };
+  const next = (what: string) => store.state().upcoming.find((u) => u.what === what && u.kind === 'Debt payment' && !u.done && u.date >= day)!;
+  const pay = (debt: string, amount: number, more = {}) => store.change({ do: 'pay', debt, account: 'US - Bank', amount, currency: 'MXN', date: day, ...more });
+  return { store, see, next, pay, fx: store.state().fx };
+};
+const same = (a: Record<string, number>, b: Record<string, number>) => { for (const k of Object.keys(b)) near(a[k]!, b[k]!); };
+
+test('pay: a card payment leaves the bank and lowers the card, once, and removing it takes it all back', () => {
+  const { store, see, pay, fx } = paying(), was = see();
+  pay('Gold card', 1000);
+  same(see(), { ...was, bank: was.bank - 1000 / fx, gold: was.gold - 1000, low: see().low, entries: was.entries + 1 });
+  const row = store.state().entries.at(-1)!.row;
+  assert.throws(() => store.change({ do: 'edit', row, date: '2027-01-05', what: 'Gold card', type: 'Not counted', category: 'Card payment', amount: 5, currency: 'MXN' }), /Remove it/);
+  store.change({ do: 'delete', row }); same(see(), was);
+  assert.throws(() => pay('Gold card', 10, { account: 'MX - Card' }), /not a card/); assert.throws(() => pay('Gold card', 10, { date: '2027-01-06' }), /Pick today/);
+});
+test('pay: the planned payment is ticked, does not come again, and can be unticked', () => {
+  const { store, see, next, pay, fx } = paying(), was = see(), plan = next('Gold card');
+  pay('Gold card', 2900, { plan: plan.row, as: 'planned' });
+  same(see(), { ...was, bank: was.bank - 2900 / fx, gold: was.gold - 2900, low: see().low, entries: was.entries + 1 });
+  near(store.state().debts[0]!.owed, was.gold - 2900); assert.ok(store.state().upcoming.find((u) => u.row === plan.row)!.done);
+  store.change({ do: 'paid', row: plan.row, paid: false }); same(see(), was); assert.equal(next('Gold card').row, plan.row);
+});
+test('pay: less than planned comes off the planned payment', () => {
+  const { store, see, next, pay } = paying(), was = see(), plan = next(LOAN);
+  pay(LOAN, 500, { plan: plan.row, as: 'less' }); near(next(LOAN).amount, plan.amount - 500); near(see().house, was.house - 500);
+  store.undo(); same(see(), was); near(next(LOAN).amount, plan.amount);
+});
+test('pay: a loan goes down by the payment less its interest', () => {
+  const { store, see, next, pay } = paying(), was = see(), plan = next(LOAN), month = Number(plan.date.slice(5, 7)) - 1, interest = store.state().debts.find((d) => d.name === LOAN)!.months[month]!.interest;
+  const s = pay(LOAN, plan.amount, { plan: plan.row, as: 'planned' });
+  near(see().house, was.house - (plan.amount - interest)); assert.equal(s.entries.at(-1)!.type, 'Loan payment');
+  store.change({ do: 'delete', row: s.entries.at(-1)!.row }); same(see(), was);
+});
+test('pay: a balance that already has it does not go down twice, and explains the money that left', () => {
+  const { store, see, pay, fx } = paying(); let was = see();
+  store.change({ do: 'balance', amount: was.bank - 100, paid: [], notPaid: [] }); assert.equal(store.state().left.length, 1);
+  store.change({ do: 'owed', debt: 'Gold card', amount: was.gold - 100 * fx });
+  pay('Gold card', 100 * fx, { inBank: true, inOwed: true }); near(see().bank, was.bank - 100); near(see().gold, was.gold - 100 * fx); assert.equal(store.state().left.length, 0); near(see().spent, was.spent);
+  was = see(); pay('Gold card', 300, { account: 'Cash' }); near(see().bank, was.bank); near(see().gold, was.gold - 300);
+});
+test('pay: an installment counts one part less, or leaves when it is paid whole', () => {
+  const { store, see, pay } = paying(); const plan = () => store.cards([]).find((c) => c.debt === 'Gold card')!.plans[0];
+  store.change({ do: 'addPlan', debt: 'Gold card', name: 'Lamp', amount: 1200, of: 6, left: 4, monthly: 200, next: '2027-02-02' });
+  const was = see(), first = plan()!; assert.equal(first.billed, 2);
+  const row = pay('Gold card', 200, { part: first.id }).entries.at(-1)!.row; near(see().gold, was.gold - 200); assert.deepEqual([plan()!.billed, plan()!.owed, plan()!.next], [3, 600, '2027-03-02']);
+  store.change({ do: 'delete', row }); assert.deepEqual([plan()!.billed, plan()!.next], [2, '2027-02-02']);
+  pay('Gold card', 800, { part: first.id, whole: true }); assert.equal(plan(), undefined); near(see().gold, was.gold - 800);
+});
+test('pay: when the statement brings the same payment, it counts once', () => {
+  const { store, see, pay } = paying(); const was = see();
+  pay('Gold card', 90, { currency: 'USD' });
+  const r = store.addStatements('Date,Account,Description,Amount,Currency,USD,MXN,Type,Category\n2027-01-05,US - Bank,PAYMENT TO GOLD CARD,-90,USD,-90,-1620,transfer,Card payment\n');
+  assert.equal(r.matched, 1); near(see().bank, was.bank - 90); near(store.state().entries.length, was.entries + 1);
+});

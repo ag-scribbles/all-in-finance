@@ -1,7 +1,7 @@
 // What the app shows and what each button changes. The workbook is the only place where numbers are kept.
 import { createHash } from 'node:crypto';
 import { type Line, pairKey, pairs, side } from './match.ts';
-import { type Balance, type Card, cardsOf, type Left, type Notes, type Read, readNotes, type TypedPlan } from './cards.ts';
+import { type Balance, type Card, cardsOf, type Left, type Notes, type Pay, type Read, readNotes, type TypedPlan } from './cards.ts';
 import { subscriptions, type SubEvery } from './subs.ts';
 import type { CanceledCharge } from '../src/classify.ts';
 import { LOOSE } from '../src/stores.ts';
@@ -31,6 +31,7 @@ export type Action =
   | { do: 'owed'; debt: string; amount: number }
   | { do: 'toCard'; row: number; debt: string; amount: number; plan?: number | null; included?: boolean }
   | { do: 'keep'; row: number }
+  | { do: 'pay'; debt: string; account: string; amount: number; currency: Currency; date: string; plan?: number | null; as?: 'planned' | 'less' | null; part?: string | null; whole?: boolean; inBank?: boolean; inOwed?: boolean }
   | { do: 'sub'; key: string; name?: string; every?: SubEvery; ended?: string | null; no?: boolean }
   | { do: 'sort'; list: { row: number; category: string }[] }
   | { do: 'plan'; debt: string; month: number; amount: number | 'all' }
@@ -161,7 +162,7 @@ function asEntry(book: Workbook, item: CalendarRow): { type: string; category: s
 function named(book: Workbook, name: string, value: Value): Edit { return { ...book.named(name), value }; }
 
 /** The cells an action changes. */
-export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
+export function editsFor(book: Workbook, a: Action, today: string, read: Read[] = []): Edit[] {
   const fx = n(book.value('fx')), now = toSerial(today);
   const inCash = (usd: number) => (book.value('cash_now_cur') === 'MXN' ? usd * fx : usd);
   switch (a.do) {
@@ -170,6 +171,8 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
       return newEntry(nextEntry(book), { date: dateOf(a.date), what: textOf(a.what || a.category, 'what it was for'), type: a.type, category: textOf(a.category, 'a category'), account: String(a.account ?? '').slice(0, 80), amount: amountOf(a.amount), currency: currencyOf(a.currency), rate: fx, from: 'App' });
     case 'edit': {
       if (!entryRows(book).includes(a.row)) throw new Problem('That entry is not there anymore.');
+      const made = payOf(book, a.row);
+      if (made && (Math.abs(made.amount - a.amount) >= 0.005 || made.currency !== a.currency || made.date !== a.date || a.what !== s(book.get(ENTRIES, `B${a.row}`)) || a.type !== s(book.get(ENTRIES, `C${a.row}`)) || a.category !== s(book.get(ENTRIES, `D${a.row}`)))) throw new Problem('This is a payment, and it changed your balances. Remove it here, then press Pay in Today with the right numbers.');
       if (!['Income', 'Spending', 'Money back', 'Loan payment', 'Not counted'].includes(a.type)) throw new Problem('Pick a type.');
       const values: [string, Value][] = [['A', dateOf(a.date)], ['B', textOf(a.what, 'what it was for')], ['C', a.type], ['D', textOf(a.category, 'a category')], ['F', amountOf(a.amount)], ['G', currencyOf(a.currency)]];
       const edits: Edit[] = values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value })), notes = notesOf(book), gap = notes.left?.find((g) => g.id === s(book.get(ENTRIES, `N${a.row}`)));
@@ -179,6 +182,8 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
       return [...edits, ...(own ? [{ sheet: ENTRIES, cell: `N${a.row}`, value: 'App' }] : []), saveNotes({ ...notes, left: notes.left!.flatMap(({ ask, ...g }) => (g.id !== gap.id ? [{ ...g, ...(ask ? { ask } : {}) }] : own ? [] : [g])) })];
     }
     case 'delete': {
+      const made = payOf(book, a.row);
+      if (made) return takeBack(book, a.row, made);
       const id = s(book.get(ENTRIES, `O${a.row}`)); // Without the note, the next reading of the statements would add it again.
       return [...dropEntry(book, a.row), ...(id ? [note(book, REMOVED, id)] : [])];
     }
@@ -198,6 +203,9 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
       const item = calendarRow(book, a.row);
       if (!item.serial || !item.what) throw new Problem('That payment is not in the calendar anymore.');
       if (item.done === a.paid) return [];
+      const made = a.paid ? undefined : notesOf(book).pays?.find((p) => p.plan === mark(item)), at = made && entryRows(book).find((r) => book.get(ENTRIES, `N${r}`) === made.id);
+      if (made && at) return takeBack(book, at, made);
+      if (made) throw new Problem('A bank statement already has this payment. Change it in History.');
       const sign = item.kind === 'Income' ? 1 : -1, counts = item.serial >= n(book.value('cash_date'));
       const done: Edit = { sheet: 'Calendar', cell: `H${a.row}`, value: a.paid ? 'Yes' : null };
       if (a.paid) {
@@ -279,6 +287,7 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
       if (whole && gap) notes = { ...notes, left: notes.left!.filter((g) => g !== gap) };
       return [...edits, saveNotes(notes)];
     }
+    case 'pay': return payEdits(book, a, today, read);
     case 'owed': {
       const debt = debtsOf(book).find((d) => d.name === a.debt);
       if (!debt) throw new Problem('That debt is not in the Debts sheet anymore.');
@@ -353,14 +362,85 @@ export function editsFor(book: Workbook, a: Action, today: string): Edit[] {
 
 const round = (x: number): number => Math.round(x * 100) / 100;
 
+const payOf = (book: Workbook, row: number): Pay | undefined => { const id = s(book.get(ENTRIES, `N${row}`)); return id ? notesOf(book).pays?.find((p) => p.id === id) : undefined; };
+
+/** A payment of a debt: it leaves the bank, and what is owed goes down. */
+function payEdits(book: Workbook, a: Extract<Action, { do: 'pay' }>, today: string, read: Read[]): Edit[] {
+  const debt = debtsOf(book).find((d) => d.name === a.debt), amount = amountOf(a.amount), currency = currencyOf(a.currency), date = dateOf(a.date), account = String(a.account ?? '').slice(0, 80);
+  if (!debt) throw new Problem('That debt is not in the Debts sheet anymore.');
+  if (date > toSerial(today)) throw new Problem('Pick today or a day before. Payments you will make are in Plan.');
+  let notes = notesOf(book);
+  const isCash = /^cash$/i.test(account);
+  if (account && !isCash && !bankEntry(notes)({ account } as CardEntry)) throw new Problem('Pick the bank account it came from, not a card.');
+  const fx = n(book.value('fx')), usd = currency === 'MXN' ? amount / fx : amount, own = debt.currency === currency ? amount : debt.currency === 'MXN' ? usd * fx : usd, peso = book.value('cash_now_cur') === 'MXN';
+  const row = nextEntry(book), base = n(book.value('cash_date')), card = notes.cards.find((c) => c.debt === debt.name), owed = n(book.get('Debts', `F${debt.row}`)), edits: Edit[] = [], back: Pay['back'] = [];
+  if (own > owed * 1.02 + 1 && debt.kind === 'Loan') throw new Problem('It is more than what you owe on it.');
+  let id = `Pay ${a.date} ${row}`;
+  while (notes.pays?.some((p) => p.id === id)) id += '+';
+  const put = (sheet: string, cell: string, value: string | number | null) => { edits.push({ sheet, cell, value }); back.push([sheet, cell, book.get(sheet, cell) as string | number | null, value]); };
+
+  const plan = a.plan ? calendarRow(book, a.plan) : null;
+  if (plan && (plan.what !== debt.name || plan.done || plan.kind !== 'Debt payment')) throw new Problem('That payment is not in the calendar anymore.');
+  const month = plan ? Number(toDate(plan.serial).slice(5, 7)) : 0, column = columnLetters(3 + month);
+  if (plan && a.as === 'planned') put('Calendar', `H${plan.row}`, 'Yes');
+  if (plan && a.as === 'less') {
+    const cell = `${column}${debt.block + 3}`, now = book.get('Debts', cell);
+    if (typeof now === 'number' && book.formula('Debts', cell) === undefined) put('Debts', cell, round(Math.max(0, now - own)));
+  }
+  // Part of what is paid on a loan is the interest of that month.
+  if (debt.kind === 'Loan') {
+    const planned = plan && a.as === 'planned', interest = planned ? n(book.get('Debts', `${column}${debt.block + 2}`)) * Math.min(1, plan.amount / (n(book.get('Debts', `${column}${debt.block + 4}`)) || plan.amount)) : 0; // Each payment of the month has its share.
+    put('Debts', planned ? `${column}${debt.block + 6}` : owedCell(book, debt, today), round(Math.max(0, owed - Math.max(0, own - interest))));
+  }
+
+  const fromBank = !isCash && date >= base && !(date === base && a.inBank), bank = fromBank ? round(peso ? usd * fx : usd) : 0;
+  if (bank) edits.push(named(book, 'cash_now', round(n(book.value('cash_now')) - bank)));
+  const made: Pay = { id, debt: debt.name, date: a.date, amount, currency, bank, base: toDate(base), back };
+  if (plan && a.as === 'planned') made.plan = mark(plan);
+  // The bank balance of that day had it, with no entry that said why. Now there is one.
+  const open = date === base && a.inBank && !isCash ? notes.left?.find((g) => g.ask && g.to === a.date) : undefined;
+  if (open) { made.left = { id: open.id, amount: round(peso ? usd * fx : usd) }; notes = { ...notes, left: notes.left!.map((g) => (g === open ? { ...g, known: round(g.known - made.left!.amount) } : g)) }; }
+  if (card?.balance?.date === a.date && a.inOwed) { made.owed = round(own); notes = { ...notes, cards: notes.cards.map((c) => (c === card ? { ...c, balance: { ...c.balance!, amount: round(c.balance!.amount + own) } } : c)) }; }
+  if (a.part) {
+    if (!a.part.startsWith(`${debt.name}/`)) throw new Problem('That installment is not on this card.');
+    made.part = a.part;
+    if (a.whole) { made.gone = true; notes = { ...notes, gone: [...new Set([...notes.gone, a.part])] }; }
+    else {
+      const next = cardState(book, read, today).find((c) => c.debt === debt.name)?.plans.find((p) => p.id === a.part)?.next;
+      if (!next) throw new Problem('Every payment of that installment is billed already. Pay the card instead.');
+      made.before = notes.early?.[a.part] ?? ''; notes = { ...notes, early: { ...notes.early, [a.part]: next } };
+    }
+  }
+  const kind = debt.kind === 'Loan' ? (plan ? asEntry(book, plan) : asEntry(book, { kind: 'Debt payment', what: debt.name } as CalendarRow)) : { type: 'Not counted', category: 'Card payment' };
+  return [...edits, ...newEntry(row, { date, what: debt.name, ...kind, account, amount, currency, rate: fx, from: id }), saveNotes({ ...notes, pays: [...(notes.pays ?? []), made].slice(-60) })];
+}
+/** Removes a payment, with all that it changed. A balance that was checked after it stays. */
+function takeBack(book: Workbook, row: number, made: Pay): Edit[] {
+  let notes = notesOf(book);
+  const edits = [...dropEntry(book, row)];
+  if (made.bank && toDate(n(book.value('cash_date'))) === made.base) edits.push(named(book, 'cash_now', round(n(book.value('cash_now')) + made.bank)));
+  for (const [sheet, cell, was, now] of made.back) if (book.get(sheet, cell) === now) edits.push({ sheet, cell, value: was });
+  if (made.owed) notes = { ...notes, cards: notes.cards.map((c) => (c.debt === made.debt && c.balance?.date === made.date ? { ...c, balance: { ...c.balance, amount: round(c.balance.amount - made.owed!) } } : c)) };
+  if (made.left) notes = { ...notes, left: notes.left?.map((g) => (g.id === made.left!.id ? { ...g, known: round(g.known + made.left!.amount) } : g)) };
+  if (made.part && made.gone) notes = { ...notes, gone: notes.gone.filter((id) => id !== made.part) };
+  else if (made.part) { const { [made.part]: _, ...early } = notes.early ?? {}; notes = { ...notes, early: made.before ? { ...early, [made.part]: made.before } : early }; }
+  return [...edits, saveNotes({ ...notes, pays: notes.pays!.filter((p) => p.id !== made.id) })];
+}
+
 /** Where the Debts sheet keeps what is owed now. */
 function owedCell(book: Workbook, debt: ReturnType<typeof debtsOf>[number], today: string): string {
+  const month = owedMonth(book, debt, today);
+  return month ? `${columnLetters(3 + month)}${debt.block + 6}` : `D${debt.row}`;
+}
+function owedMonth(book: Workbook, debt: ReturnType<typeof debtsOf>[number], today: string): number {
   const year = n(book.get('Year', 'A1')) || Number(s(book.get('Year', 'A1')));
   if (Number(today.slice(0, 4)) > year) throw new Problem(`This workbook is for ${year}.`);
   let month = Number(today.slice(0, 4)) < year ? 0 : Number(today.slice(5, 7));
   // Until this month's payment is made, the balance is still the one the month started with.
   if (month && calendar(book).some((x) => x.what === debt.name && toDate(x.serial).slice(0, 7) === today.slice(0, 7) && !x.done && x.serial >= toSerial(today))) month--;
-  return month ? `${columnLetters(3 + month)}${debt.block + 6}` : `D${debt.row}`;
+  // A payment of the plan made before its month leaves the balance that month ends with.
+  for (const x of calendar(book)) if (x.done && x.what === debt.name && toDate(x.serial).startsWith(String(year))) month = Math.max(month, Number(toDate(x.serial).slice(5, 7)));
+  return month;
 }
 
 const leftRow = (book: Workbook, g: Left): number | undefined => entryRows(book).find((r) => book.get(ENTRIES, `N${r}`) === g.id);
@@ -408,6 +488,8 @@ export function settleEdits(book: Workbook, read: Read[], today: string): Edit[]
     if (Math.abs(n(book.get('Debts', `F${debt.row}`)) - owed) < 0.005) continue;
     const cell = owedCell(book, debt, today);
     if (book.get('Debts', cell) !== owed) edits.push({ sheet: 'Debts', cell, value: owed });
+    // A payment that was taken back leaves no balance in the months after.
+    for (let m = owedMonth(book, debt, today) + 1; m <= 12; m++) { const later = `${columnLetters(3 + m)}${debt.block + 6}`; if (book.get('Debts', later) !== null) edits.push({ sheet: 'Debts', cell: later, value: null }); }
   }
   return edits;
 }
@@ -425,10 +507,15 @@ function bankNow(book: Workbook) {
   const notes = notesOf(book), fx = n(book.value('fx')), peso = book.value('cash_now_cur') === 'MXN', base = n(book.value('cash_date')), same = notes.bank && toSerial(notes.bank.date) === base ? notes.bank.same : Infinity, inBank = bankEntry(notes);
     const all = entryRows(book).map((r) => cardEntry(book, r)).filter((e) => e.day >= base && inBank(e)), today = all.filter((e) => e.day === base && e.typed).slice(same);
   // A payment of the plan that was marked is in the balance already.
-  const marked = calendar(book).filter((x) => x.done && x.serial >= base);
+  const written = new Map(entryRows(book).map((r) => [s(book.get(ENTRIES, `N${r}`)), s(book.get(ENTRIES, `E${r}`))])), pays = notes.pays ?? [];
+  const marked = calendar(book).filter((x) => x.done && x.serial >= base && !written.get(mark(x)) && !pays.some((p) => p.plan === mark(x)));
+  // Pay took its amount from the balance too. Its entry has its id until a statement line takes its place.
+  const lost = pays.filter((p) => toSerial(p.date) >= base && !written.has(p.id));
   const since = all.filter((e) => e.day > base || today.includes(e)).flatMap((e) => {
     const way = throughBank(e), out = way > 0;
-    if (!way) return [];
+    if (!way || pays.some((p) => p.id === e.from)) return [];
+    const j = lost.findIndex((p) => out && Math.abs(toSerial(p.date) - e.day) <= 5 && Math.abs(p.amount - e.amount) < 0.01 && p.currency === e.currency);
+    if (j >= 0) { lost.splice(j, 1); return []; }
     const i = marked.findIndex((x) => (x.kind === 'Income') === !out && Math.abs(x.serial - e.day) <= 5 && Math.abs(x.amount - e.amount) <= x.amount * 0.01 && x.currency === e.currency);
     if (i >= 0) { marked.splice(i, 1); return []; }
     const own = peso ? (e.currency === 'MXN' ? e.amount : e.amount * fx) : e.usd;
@@ -472,7 +559,7 @@ function noteCard(book: Workbook, debt: string, more: Partial<Card>, notes = not
 
 function cardEntry(book: Workbook, row: number) {
   const c = (column: string) => s(book.get(ENTRIES, `${column}${row}`));
-  return { row, day: n(book.get(ENTRIES, `A${row}`)), what: c('B'), type: c('C'), category: c('D'), account: c('E'), amount: n(book.get(ENTRIES, `F${row}`)), currency: c('G'), usd: n(book.get(ENTRIES, `I${row}`)), typed: c('N') !== LINE };
+  return { row, day: n(book.get(ENTRIES, `A${row}`)), what: c('B'), type: c('C'), category: c('D'), account: c('E'), amount: n(book.get(ENTRIES, `F${row}`)), currency: c('G'), usd: n(book.get(ENTRIES, `I${row}`)), from: c('N'), typed: c('N') !== LINE };
 }
 type CardEntry = ReturnType<typeof cardEntry>;
 const isPayment = (e: CardEntry): boolean => e.type === 'Not counted' && e.category === 'Card payment';
@@ -635,7 +722,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
     debts: debtsOf(book).map((d) => ({
       name: d.name, kind: d.kind, currency: d.currency, start: n(book.get('Debts', `D${d.row}`)), rate: n(book.get('Debts', `E${d.row}`)), owed: n(book.get('Debts', `F${d.row}`)), usd: n(book.get('Debts', `G${d.row}`)),
       free: typeof book.get('Debts', `I${d.row}`) === 'number' ? day(book.get('Debts', `I${d.row}`)) : s(book.get('Debts', `I${d.row}`)),
-      months: Array.from({ length: 12 }, (_, i) => { const c = columnLetters(4 + i), p = book.get('Debts', `${c}${d.block + 3}`); return { plan: p === 'all' ? 'all' : n(p), pays: n(book.get('Debts', `${c}${d.block + 4}`)), left: n(book.get('Debts', `${c}${d.block + 5}`)), interest: n(book.get('Debts', `${c}${d.block + 2}`)) }; }),
+      months: Array.from({ length: 12 }, (_, i) => { const c = columnLetters(4 + i), p = book.get('Debts', `${c}${d.block + 3}`); return { plan: p === 'all' ? 'all' : n(p), fixed: book.formula('Debts', `${c}${d.block + 3}`) !== undefined, pays: n(book.get('Debts', `${c}${d.block + 4}`)), left: n(book.get('Debts', `${c}${d.block + 5}`)), interest: n(book.get('Debts', `${c}${d.block + 2}`)) }; }),
     })),
     assets: assets(book).map((a) => (a.row === 5 ? { ...a, amount: round(a.amount + bank.change), usd: a.usd + bank.usd } : a)),
     goals: {

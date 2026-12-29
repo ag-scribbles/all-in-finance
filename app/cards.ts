@@ -13,7 +13,10 @@ export type TypedPlan = Installment & { debt: string };
 /** Money that left the bank between two balances, with no entry that says why. `known` is what the entries of those days
  *  explained then, so a line that arrives later lowers it. `ask` is until the person says what it was. `card` is one that went down by the same. */
 export type Left = { id: string; from: string; to: string; amount: number; known: number; ask?: true; card?: string };
-export type Notes = { cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
+/** A payment made with Pay. `bank` is what it took from the bank balance and `base` the date of that balance. `plan` is the calendar line it
+ *  was, `part` the installment, and `back` the cells it changed: sheet, cell, before, after. */
+export type Pay = { id: string; debt: string; date: string; amount: number; currency: string; bank: number; base: string; plan?: string; part?: string; before?: string; gone?: true; owed?: number; left?: { id: string; amount: number }; back: [string, string, string | number | null, string | number | null][] };
+export type Notes = { pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
 
 type Debt = { name: string; kind: string; currency: string; owed: number; rate: number };
 type Move = { debt: string; date: string; amount: number };
@@ -84,12 +87,12 @@ export function cardsOf(notes: Notes, { debts, read, bought, paid, planned, toda
       const n = (seen.get(key(p)) ?? 0) + 1; seen.set(key(p), n);
       return { ...p, id: `${d.name}/${key(p)}${n > 1 ? `/${n}` : ''}` };
     }).filter((p) => !notes.gone.includes(p.id)).map((p) => {
-      const all = parts(p), ahead = all.filter((x) => x.date > today);
+      const all = parts(p), early = notes.early?.[p.id] ?? '', ahead = all.filter((x) => x.date > today && x.date > early); // Some parts are paid before they are billed.
       /** The day each part has to be paid: with the bill that closes on or after it is billed. */
-      const pays = all.map((x) => ({ date: closesDay ? dueFor(nextDay(closesDay, dayBefore(x.date))) : x.date, amount: x.amount }));
+      const pays = all.filter((x) => x.date > early || x === all.at(-1)).map((x) => ({ date: closesDay ? dueFor(nextDay(closesDay, dayBefore(x.date))) : x.date, amount: x.amount }));
       return {
         id: p.id, typed: p.typed, name: notes.names[p.id] ?? (p.typed ? p.name : notes.plans.find((q) => q.debt === d.name && key(q) === key(p))?.name ?? nameOf(p.name, p.amount)), amount: p.amount, of: p.of, billed: p.of - ahead.length, monthly: p.monthly,
-        extra: round(sum(ahead) - ahead.reduce((n, x) => n + x.capital, 0)), owed: round(ahead.reduce((n, x) => n + x.capital, 0)), rate: yearly(p), next: ahead[0]?.date ?? null, nextAmount: ahead[0]?.amount ?? 0, ends: pays.at(-1)!.date, pays, all,
+        extra: round(sum(ahead) - ahead.reduce((n, x) => n + x.capital, 0)), owed: round(ahead.reduce((n, x) => n + x.capital, 0)), rate: yearly(p), next: ahead[0]?.date ?? null, nextAmount: ahead[0]?.amount ?? 0, nextCapital: ahead[0]?.capital ?? 0, ends: pays.at(-1)!.date, pays, all,
       };
     });
 

@@ -423,6 +423,7 @@ function weekNote() {
   return lines.length ? el('div', { class: 'small num', style: 'margin-top:16px;padding-top:14px;border-top:1px solid var(--hero-track);color:var(--hero-soft);max-width:340px;display:grid;gap:6px' }, lines.map((t) => el('div', {}, t))) : null;
 }
 function quickAdd() {
+  if (draft.type === 'Pay') return payCard();
   draft.currency ??= S.main;
   const box = card('w7'), spendable = ['Groceries', 'Eating out', 'Gas and car', 'Shopping', 'Food delivery', 'Subscriptions', 'Health', 'Gifts'], earned = ['Salary', 'Bonus', 'Other income'];
   const amount = el('input', { ...amountInput(draft.amount), id: 'amount', 'aria-label': 'Amount', oninput: () => { draft.amount = amount.value; hint(); } });
@@ -462,13 +463,90 @@ function quickAdd() {
     button.disabled = false;
     if (saved) { $('#amount')?.focus(); askAboutNew(); }
   } },
-    el('div', { style: 'display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap' }, segment([['Spending', 'Spent'], ['Income', 'Earned']], draft.type, (t) => { draft.type = t; draft.category = t === 'Income' ? 'Salary' : 'Groceries'; drawChips(); hint(); }, 'Spent or earned'), currencyPick(draft.currency, (c) => { draft.currency = c; hint(); })),
+    el('div', { style: 'display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap' }, segment([['Spending', 'Spent'], ['Income', 'Earned'], ...payChoice()], draft.type, (t) => { if (t === 'Pay') { draft = { ...draft, type: t, was: draft.category }; return draw(); } draft.type = t; draft.category = t === 'Income' ? 'Salary' : 'Groceries'; drawChips(); hint(); }, 'Spent or earned'), currencyPick(draft.currency, (c) => { draft.currency = c; hint(); })),
     el('div', { class: 'amount' }, el('span', { 'aria-hidden': 'true' }, '$'), amount), line, chips, what, el('div', { class: 'fields', style: 'margin-top:12px' }, dateLabel, accountLabel), button);
   box.append(el('h2', {}, 'Add money in or out'), form);
   drawChips(); hint();
   return box;
 }
+// ---------- pay a debt or an installment
+let paying = {};
+/** What can be paid, with its key: a debt, or one installment of a card. */
+function payables() {
+  const debts = S.debts.filter((d) => d.owed >= .5).map((d) => ({ key: d.name, d, group: d.kind === 'Loan' ? 'Loans' : 'Cards', text: `${d.name}, ${own(d.owed, d.currency)}` }));
+  const parts = S.cards.flatMap((c) => c.plans.filter((p) => p.next && p.owed >= .5).map((p) => ({ key: p.id, d: S.debts.find((d) => d.name === c.debt), p, group: 'Installments', text: `${p.name}, on ${c.debt}` }))).filter((x) => x.d && x.d.owed >= .5);
+  return [...debts, ...parts];
+}
+/** The form, used in Today and in the window. `v` keeps what was typed. */
+function payForm(v) {
+  const all = payables(), box = el('div', { style: 'display:grid;gap:14px' }), rest = el('div', { style: 'display:grid;gap:12px' }), chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Amounts' }), after = el('div', { 'aria-live': 'polite' });
+  if (!all.some((x) => x.key === v.what)) v.what = all[0]?.key;
+  const it = () => all.find((x) => x.key === v.what), from = S.accounts.filter((a) => !isCard(a)), last = localStorage.getItem('payFrom');
+  if (v.account === undefined) v.account = from.includes(last) ? last : '';
+  v.currency ??= it()?.d.currency;
+  const amount = el('input', { ...amountInput(v.amount), 'aria-label': 'Amount paid', oninput: () => { v.amount = amount.value; v.whole = false; show(); } });
+  const [a, what] = field('What did you pay?', { onchange: () => { v.what = what.value; v.currency = it().d.currency; v.amount = amount.value = ''; v.as = undefined; v.whole = v.inBank = v.inOwed = false; frame(); } }, ['Cards', 'Loans', 'Installments'].map((g) => [g, all.filter((x) => x.group === g)]).filter(([, list]) => list.length).map(([g, list]) => el('optgroup', { label: g }, list.map((x) => el('option', { value: x.key, selected: x.key === v.what }, x.text)))));
+  const [b, account] = field('From which account?', { onchange: () => { v.account = account.value; localStorage.setItem('payFrom', v.account); show(); } }, [...from.map((x) => [x, shortName(x)]), ['', 'My bank, not sure which account']].map(([x, t]) => el('option', { value: x, selected: x === v.account }, t)));
+  const [c, date] = field('Date', { type: 'date', value: v.date ?? S.today, max: S.today, onchange: () => { v.date = date.value; show(); } }), money = el('div');
+  const day = () => v.date || S.today, inOwn = () => { const x = readNumber(amount.value), to = it().d.currency; return to === v.currency ? x : to === 'MXN' ? x * S.fx : x / S.fx; };
+  /** The payment of the plan that this may be. */
+  const planned = () => S.upcoming.filter((u) => u.kind === 'Debt payment' && u.what === it().d.name && !u.done && u.date <= plus(day(), 45)).sort((x, y) => x.date.localeCompare(y.date))[0] ?? null;
+  const monthOf = (u) => it().d.months[Number(u.date.slice(5, 7)) - 1], as = () => { const u = planned(), x = inOwn(); return !u ? null : v.as !== undefined ? v.as : x >= u.amount * .9 ? 'planned' : it().d.kind === 'Card' && typeof monthOf(u).plan === 'number' && !monthOf(u).fixed && Math.abs(monthOf(u).pays - u.amount) < 1 ? 'less' : null; };
+  const pick = (value, whole) => { v.currency = it().d.currency; v.amount = amount.value = String(Math.round(value * 100) / 100); v.whole = !!whole; v.as = undefined; frame(); };
+  function frame() {
+    const { d, p } = it(), card = p ? null : cardOf(d.name), bill = card && billOf(card), u = planned(), list = p ? [[`Next payment ${own(p.nextAmount, d.currency)}`, p.nextAmount], [`All of it ${own(p.owed, d.currency)}`, p.owed, true]] : [u && [`Planned ${own(u.amount, d.currency)}`, u.amount], bill && bill.amount >= 1 && [`${bill.known ? 'Bill' : 'Next bill, about'} ${own(bill.amount, d.currency)}`, bill.amount], bill?.minimum >= 1 && [`Minimum ${own(bill.minimum, d.currency)}`, bill.minimum], [`Everything ${own(d.owed, d.currency)}`, d.owed]].filter(Boolean);
+    chips.replaceChildren(...list.map(([t, x, whole]) => el('button', { type: 'button', value: Math.round(x * 100) / 100, onclick: () => pick(x, whole) }, t)));
+    money.replaceChildren(...(S.both === false ? [] : [segment([['USD', 'Dollars'], ['MXN', 'Pesos']], v.currency, (x) => { v.currency = x; show(); }, 'Currency')]));
+    show();
+  }
+  function show() {
+    const { d, p } = it(), x = readNumber(amount.value), ok = x > 0, mine = inOwn(), u = planned(), how = as(), c = cardOf(d.name), bank = S.balance, cash = /^cash$/i.test(v.account), kids = [];
+    for (const b of chips.children) b.setAttribute('aria-pressed', String(Number(b.value) === x && v.currency === d.currency));
+    const check = (text, key) => el('label', { class: 'switch' }, el('input', { type: 'checkbox', checked: !!v[key], onchange: (e) => { v[key] = e.target.checked; show(); } }), el('span', { class: 'num' }, text));
+    if (u && ok) {
+      const m = monthOf(u), [w, which] = field('In your plan', { onchange: () => { v.as = which.value || null; show(); } }, [['planned', `It is the payment planned for ${when(u.date)}, ${own(u.amount, d.currency)}`], typeof m.plan === 'number' && !m.fixed && Math.abs(m.pays - u.amount) < 1 && mine < u.amount && ['less', `Take it off the payment planned for ${when(u.date)}`], ['', 'It is extra. The plan stays the same']].filter(Boolean).map(([k, t]) => el('option', { value: k, selected: k === (how ?? '') }, t)));
+      kids.push(w);
+    }
+    const sameBank = !cash && day() === bank.date && S.balance.checked !== undefined, sameCard = d.kind === 'Card' && c && c.balance === day() && !c.fromStatement;
+    if (ok && sameBank) kids.push(check(`The ${own(bank.amount, bank.currency, true)} in the bank already has this payment taken off`, 'inBank'));
+    if (ok && sameCard) kids.push(check(`The ${own(d.owed, d.currency, true)} owed already counts this payment`, 'inOwed'));
+    rest.replaceChildren(...kids);
+    if (!ok) { after.replaceChildren(said('Type an amount or pick one above, and see here what changes.')); return; }
+    const out = v.currency === bank.currency ? x : bank.currency === 'MXN' ? x * S.fx : x / S.fx, bankMoves = !cash && day() >= bank.date && !(sameBank && v.inBank), owedMoves = d.kind === 'Loan' || (c && (day() > c.balance || (sameCard && !v.inOwed)));
+    const interest = d.kind === 'Loan' && how === 'planned' ? monthOf(u).interest * Math.min(1, u.amount / (monthOf(u).pays || u.amount)) : 0, left = Math.max(0, d.owed - Math.max(0, mine - interest));
+    const row = (name, was, now, cur, note) => el('div', { class: 'line' }, el('div', {}, name, note ? said(note) : null), el('div', { class: 'right num' }, now === was ? el('span', { class: 'soft' }, 'No change') : el('span', {}, el('span', { class: 'soft' }, `${own(was, cur, true)} → `), el('b', { class: now < 0 ? 'minus' : '' }, own(now, cur, true)))));
+    after.replaceChildren(el('div', { class: 'lines' }, [
+      row('In the bank', bank.amount, bankMoves ? bank.amount - out : bank.amount, bank.currency, cash ? 'You paid in cash' : bankMoves ? (v.currency !== bank.currency ? `${own(x, v.currency)} is about ${own(out, bank.currency, true)}` : null) : `Your balance from ${when(bank.date)} already has it`),
+      row(`You owe on ${d.name}`, d.owed, owedMoves ? left : d.owed, d.currency, !owedMoves ? `Its balance from ${when(c?.balance ?? day())} already has it` : interest >= .5 ? `${own(interest, d.currency)} of it is interest` : mine > d.owed * 1.05 ? 'It is more than what you owe' : null),
+      p && row(p.name, p.owed, v.whole ? 0 : Math.max(0, p.owed - p.nextCapital), d.currency, v.whole ? 'It leaves Installments' : `${p.billed + 1} of ${p.of} paid or billed`),
+      u && how && row(`Planned for ${when(u.date)}`, u.amount, how === 'planned' ? 0 : Math.max(0, u.amount - mine), d.currency, how === 'planned' ? 'Marked as paid' : null)].filter(Boolean)));
+  }
+  const action = () => { const { d, p } = it(), x = readNumber(amount.value), how = as(); if (!(x > 0)) { amount.focus(); throw new Error('Type an amount first.'); } return { do: 'pay', debt: d.name, account: v.account, amount: x, currency: v.currency, date: day(), plan: how ? planned().row : null, as: how, part: p?.id ?? null, whole: !!v.whole, inBank: !!v.inBank, inOwed: !!v.inOwed }; };
+  const save = async () => {
+    const sent = action(), was = S.balance; S = await ask('change', sent);
+    const d = S.debts.find((y) => y.name === sent.debt); v.what = sent.part ?? sent.debt; v.amount = ''; v.as = undefined; v.whole = v.inBank = v.inOwed = false; v.date = undefined;
+    draw(); toast(`Paid ${own(sent.amount, sent.currency, true)}. ${was.amount !== S.balance.amount ? `${own(S.balance.amount, S.balance.currency, true)} left in the bank, and you` : 'You'} owe ${own(d.owed, d.currency, true)} on ${d.name}`, true);
+  };
+  if (!all.length) return { content: [said('You have nothing to pay. Your cards and loans show here when you owe on them.')], save: null };
+  box.append(a, el('div', { style: 'display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap' }, el('label', { style: 'flex:1 1 150px' }, 'How much?', amount), money), chips, el('div', { class: 'fields' }, b, c), rest, after);
+  frame();
+  return { content: [box], save, amount };
+}
+/** The same form in a window, with some of it filled in. */
+function payWindow(what, amount, as) {
+  const f = payForm({ what, amount: amount ? String(Math.round(amount * 100) / 100) : '', as });
+  if (!f.save) return;
+  popup(`Pay ${what}`, f.content, 'Pay', f.save);
+}
+
+const payChoice = () => (S.debts.length ? [['Pay', 'Pay']] : []);
+function payCard() {
+  const f = payForm(paying), button = el('button', { class: 'main', style: 'width:100%;margin-top:16px;font-size:17px' }, 'Pay');
+  return card('w7', el('h2', {}, 'Pay a debt'), el('form', { onsubmit: async (e) => { e.preventDefault(); if (button.disabled) return; button.disabled = true; await act(f.save); button.disabled = false; } },
+    el('div', { style: 'margin-bottom:16px' }, segment([['Spending', 'Spent'], ['Income', 'Earned'], ['Pay', 'Pay']], 'Pay', (t) => { if (t === 'Pay') return; draft = { ...draft, type: t, category: t === 'Income' ? 'Salary' : 'Groceries' }; draw(); }, 'Spent, earned or paid')), ...f.content, f.save ? button : null));
+}
 function payDialog(item) {
+  if (item.kind === 'Debt payment' && S.debts.some((d) => d.name === item.what && d.owed >= .5) && !S.upcoming.some((u) => u.kind === 'Debt payment' && u.what === item.what && !u.done && u.date < item.date) && item.date <= plus(S.today, 45)) return payWindow(item.what, item.amount, 'planned');
   const [label, amount] = field(`How much${inWord(item.currency)}?`, amountInput(Math.round(item.amount * 100) / 100));
   popup(item.kind === 'Income' ? `${item.what} arrived` : `${item.what} is paid`, [el('div', { class: 'soft' }, item.kind === 'Income' ? 'It adds this to your bank balance and to your income.' : 'It takes this from your bank balance and writes it in your entries.'), label], item.kind === 'Income' ? 'It arrived' : 'I paid it',
     async () => { S = await ask('change', { do: 'paid', row: item.row, paid: true, amount: readNumber(amount.value) }); draw(); toast(`${item.what} marked`, true); setTimeout(askAboutNew); });
@@ -698,7 +776,7 @@ const inDays = (iso) => { const n = Math.round((Date.parse(iso) - Date.parse(S.t
 /** Bills that need something now. */
 function billsCard() {
   const now = S.cards.map((c) => [c, billOf(c), trouble(c)]).filter(([, b, t]) => b && b.amount >= 1 && (b.late || (b.known && b.due <= plus(S.today, 7)) || (t && b.due <= plus(S.today, 14)))).sort((a, b) => a[1].due.localeCompare(b[1].due));
-  return now.length ? card('', el('h2', { style: 'margin-bottom:6px' }, now.length === 1 ? 'A card payment needs you' : `${now.length} card payments need you`), now.map(([c, b, t]) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { style: 'font-weight:650' }, `${c.debt}, due ${b.known ? '' : 'about '}${when(b.due)}, ${inDays(b.due)}`), t ? el('div', { class: 'small minus' }, t) : null, el('div', { class: 'soft small num' }, b.known ? `Minimum ${own(b.minimum, c.currency, true)}. Pay ${own(b.amount, c.currency, true)} to avoid interest.` : `About ${own(b.amount, c.currency)} avoids interest.`)), el('button', { class: 'plain', onclick: () => cardDialog(c) }, 'See the bill')))) : null;
+  return now.length ? card('', el('h2', { style: 'margin-bottom:6px' }, now.length === 1 ? 'A card payment needs you' : `${now.length} card payments need you`), now.map(([c, b, t]) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { style: 'font-weight:650' }, `${c.debt}, due ${b.known ? '' : 'about '}${when(b.due)}, ${inDays(b.due)}`), t ? el('div', { class: 'small minus' }, t) : null, el('div', { class: 'soft small num' }, b.known ? `Minimum ${own(b.minimum, c.currency, true)}. Pay ${own(b.amount, c.currency, true)} to avoid interest.` : `About ${own(b.amount, c.currency)} avoids interest.`)), el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end' }, el('button', { class: 'plain', onclick: () => cardDialog(c) }, 'See the bill'), el('button', { class: 'main', onclick: () => payWindow(c.debt, b.amount) }, 'Pay'))))) : null;
 }
 function moneyCards() {
   const R = S.results, payday = R.flow.find((x) => x.in && x.date > S.today)?.date, end = payday ? plus(payday, -1) : R.cash.at(-1)?.date, at = R.cash.find((c) => c.date === end);

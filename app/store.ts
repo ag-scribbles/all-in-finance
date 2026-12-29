@@ -62,11 +62,11 @@ export class Store {
   /** What would change, without saving. */
   tryOut(actions: Action[]) {
     const book = this.current();
-    return book.asIf(actions.flatMap((a) => editsFor(book, a, this.today())), () => ({ ...results(book), future: futureOf(book) }));
+    return book.asIf(actions.flatMap((a) => editsFor(book, a, this.today(), this.read())), () => ({ ...results(book), future: futureOf(book) }));
   }
 
   change(action: Action) {
-    this.save(editsFor(this.current(), action, this.today()));
+    this.save(editsFor(this.current(), action, this.today(), this.read()));
     return this.state();
   }
 
@@ -92,7 +92,7 @@ export class Store {
   /** What the pictures say: transactions first, then balances. It is saved, and undone, as one. */
   addPictures(actions: Action[], lines: PictureLine[] = [], fills: { row: number; account: string }[] = []) {
     if (!actions.length && !lines.length && !fills.length) throw new Problem('There is nothing to save.');
-    this.save([() => pictureEdits(this.book!, lines, fills), ...actions.map((a) => () => editsFor(this.book!, a, this.today()))]);
+    this.save([() => pictureEdits(this.book!, lines, fills), ...actions.map((a) => () => editsFor(this.book!, a, this.today(), this.read()))]);
     return this.state();
   }
 
