@@ -54,6 +54,9 @@ function rateOf(owed: number, monthly: number, left: number): number {
   return low;
 }
 
+/** What a plan costs in a year, from its first terms: the fee or interest and its tax, against what was still owed each month. */
+const yearly = (p: Installment): number => (p.monthly * p.of <= p.amount + p.of ? 0 : Math.round(rateOf(p.amount, p.monthly, p.of) * 12e4) / 1e4);
+
 const key = (p: { amount: number; of: number }): string => `${p.amount.toFixed(2)}/${p.of}`;
 /** Bank names in plain words. */
 function nameOf(name: string, amount: number): string {
@@ -86,7 +89,7 @@ export function cardsOf(notes: Notes, { debts, read, bought, paid, planned, toda
       const pays = all.map((x) => ({ date: closesDay ? dueFor(nextDay(closesDay, dayBefore(x.date))) : x.date, amount: x.amount }));
       return {
         id: p.id, typed: p.typed, name: notes.names[p.id] ?? (p.typed ? p.name : notes.plans.find((q) => q.debt === d.name && key(q) === key(p))?.name ?? nameOf(p.name, p.amount)), amount: p.amount, of: p.of, billed: p.of - ahead.length, monthly: p.monthly,
-        extra: round(sum(ahead) - ahead.reduce((n, x) => n + x.capital, 0)), owed: round(ahead.reduce((n, x) => n + x.capital, 0)), next: ahead[0]?.date ?? null, nextAmount: ahead[0]?.amount ?? 0, ends: pays.at(-1)!.date, pays, all,
+        extra: round(sum(ahead) - ahead.reduce((n, x) => n + x.capital, 0)), owed: round(ahead.reduce((n, x) => n + x.capital, 0)), rate: yearly(p), next: ahead[0]?.date ?? null, nextAmount: ahead[0]?.amount ?? 0, ends: pays.at(-1)!.date, pays, all,
       };
     });
 

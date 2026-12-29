@@ -61,6 +61,16 @@ test('installments: equal payments with interest pay off the balance', () => {
   near(p.extra, 60);
 });
 
+test('installments: a monthly fee on the first amount counts as interest', () => {
+  const of = (p: object) => one(notes(), { read: [{ ...read[0]!, plans: [{ ...plan, ...p }] }] }).plans[0]!;
+  // 9,000 in 3 parts, with a fee of 2% and its tax each month: 3,000 + 208.80
+  const p = of({ name: 'PLAN DE PAGOS DIFERIDOS', amount: 9000, owed: 6000, billed: 1, of: 3, monthly: 3208.8, fee: 208.8 });
+  near(p.extra, 417.6);
+  const monthly = p.rate / 12, worth = [1, 2, 3].reduce((n, i) => n + 3208.8 / (1 + monthly) ** i, 0);
+  assert.ok(Math.abs(worth - 9000) < 1 && p.rate > .4 && p.rate < .42, String(p.rate));
+  assert.equal(of({}).rate, 0);
+});
+
 
 test('app: the reasons add up to the totals', () => {
   const { results: r, assets, debts } = open('2026-12-28').state();
