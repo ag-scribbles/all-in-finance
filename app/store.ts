@@ -3,7 +3,8 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { basename, dirname, join } from 'node:path';
 import type { CanceledCharge } from '../src/classify.ts';
 import type { Read } from './cards.ts';
-import { type Action, cardState, type Edit, editsFor, futureOf, type PictureLine, pictureEdits, Problem, results, settleEdits, stateOf, statementEdits, weekEdits } from './model.ts';
+import { type Action, cardState, type Edit, editsFor, futureOf, type PictureLine, pictureEdits, Problem, results, settleEdits, stateOf, symbolsOf, statementEdits, weekEdits } from './model.ts';
+import type { Prices } from './market.ts';
 import { Workbook } from './workbook.ts';
 
 const UNDO = 30, BACKUPS = 30;
@@ -54,8 +55,13 @@ export class Store {
   /** What the statements say about the cards, and the subscriptions that were canceled. The app sets them. */
   read: () => Read[] = () => [];
   canceled: () => CanceledCharge[] = () => [];
+  /** Closing prices of what the accounts hold. */
+  prices: () => Prices = () => ({});
 
-  state() { return { ...stateOf(this.current(), this.today(), this.canceled()), openInExcel: this.openInExcel, canUndo: this.earlier.length > 0 }; }
+  state() { return { ...stateOf(this.current(), this.today(), this.canceled(), this.prices()), openInExcel: this.openInExcel, canUndo: this.earlier.length > 0 }; }
+
+  /** The symbols that the accounts follow. */
+  symbols(): string[] { return symbolsOf(this.current()); }
 
   cards(read: Read[]) { return cardState(this.current(), read, this.today()); }
 
@@ -81,7 +87,7 @@ export class Store {
   closeWeeks(): void { if (!this.openInExcel) this.save(weekEdits(this.current(), this.today()), false); }
 
   /** Brings what the cards owe up to date, after a new day or a new statement. */
-  settle(): void { if (!this.openInExcel && settleEdits(this.current(), this.read(), this.today()).length) this.save([() => []], false); }
+  settle(): void { if (!this.openInExcel && settleEdits(this.current(), this.read(), this.today(), this.prices()).length) this.save([() => []], false); }
 
   addStatements(csv: string, mine?: (what: string) => string | null): { added: number; matched: number } {
     const { edits, added, matched } = statementEdits(this.current(), csv, mine);
@@ -110,7 +116,7 @@ export class Store {
         book.set(edits);
       }
       for (let i = 0; i < 30; i++) { // A purchase on a card is owed from now on.
-        const settled = settleEdits(book, this.read(), this.today());
+        const settled = settleEdits(book, this.read(), this.today(), this.prices());
         if (!settled.length) break;
         book.set(settled);
       }

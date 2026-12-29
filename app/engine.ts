@@ -15,6 +15,7 @@ import { draftOf } from './draft.ts';
 import { type Covered, statementsDue } from './due.ts';
 import { type Action, type PictureLine, Problem } from './model.ts';
 import { changeRequests, loadRequests, promptFor } from './requests.ts';
+import { type Get, Market } from './market.ts';
 import { Rate } from './rate.ts';
 import { rebuild, setupNow } from './rebuild.ts';
 import { choose, chosen, sortStores } from './sorting.ts';
@@ -33,13 +34,14 @@ function filed(root: string): { name: string; folder: string }[] {
 
 type Load = typeof loadRates;
 
-function open(root: string, today: () => string, load: Load) {
+function open(root: string, today: () => string, load: Load, get?: Get) {
   mkdirSync(root, { recursive: true });
   const file = join(root, WORKBOOK), setupFile = join(root, 'setup.json'), store = new Store(file, join(root, 'data', 'backups'), today);
   const rate = new Rate(root, today, load), pending = new Map<string, { name: string; data: Buffer }>();
   let settings = loadSettings(root), reading = false, uploads = 0, sorted: string[] = [];
   const two = () => settings.countries === 'both';
   const report = <T>(name: string): T[] => { const f = join(root, 'reports', name); return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as T[]) : []; };
+  const market = new Market(root, get); store.prices = () => market.prices;
   store.read = () => report<Read>('cards.json'); store.canceled = () => settings.canceled ?? [];
   const setup = (): Setup => JSON.parse(readFileSync(setupFile, 'utf8')) as Setup;
   const who = () => ({ name: settings.name ?? '', owner: settings.owner ?? '', countries: settings.countries, main: settings.baseCurrency });
@@ -52,9 +54,9 @@ function open(root: string, today: () => string, load: Load) {
     if (fx) store.setRate(fx);
     store.closeWeeks(); store.settle();
     const read = report<Read>('cards.json'), state = store.state(), cards = store.cards(read), linked = new Set(cards.map((c) => c.account));
-    return { ...state, name: settings.name ?? '', rate: rate.info(), statements: statementsDue(report<Covered>('statements.json'), day), cards, newCards: read.filter((r) => !linked.has(r.account)), nextYear: planYear(day) > state.year ? planYear(day) : null, hasReport: existsSync(join(root, 'reports', 'weekly-report.html')), lastBackup: lastBackup(root) };
+    return { ...state, name: settings.name ?? '', rate: rate.info(), market: market.info(store.symbols(), day), statements: statementsDue(report<Covered>('statements.json'), day), cards, newCards: read.filter((r) => !linked.has(r.account)), nextYear: planYear(day) > state.year ? planYear(day) : null, hasReport: existsSync(join(root, 'reports', 'weekly-report.html')), lastBackup: lastBackup(root) };
   };
-  const refresh = async () => { if (two()) await Promise.race([rate.refresh(), new Promise((done) => setTimeout(done, 3000))]); };
+  const refresh = async () => { await Promise.race([Promise.all([two() && rate.refresh(), store.exists && market.refresh(store.symbols())]), new Promise((done) => setTimeout(done, 3000))]); };
 
   /** Reads every statement, one reading at a time. */
   async function read() {
@@ -89,6 +91,7 @@ function open(root: string, today: () => string, load: Load) {
   async function answer(path: string, data: Buffer, fileName: string): Promise<unknown> {
     const json = <T>() => JSON.parse(data.toString('utf8') || 'null') as T;
     if (path === 'state') { await refresh(); return now(); } // Without internet the app opens anyway, with the last rate.
+    if (path === 'market') { const { key, refresh: again } = json<{ key?: string | null; refresh?: boolean }>(); if (key !== undefined) market.setKey(key); await market.refresh(store.symbols(), key !== undefined || again); return now(); }
     if (path === 'requests') {
       const wanted = json<Parameters<typeof changeRequests>[1] | null>(), list = wanted ? changeRequests(root, wanted, today()) : loadRequests(root);
       return { list, prompt: promptFor(list, existsSync(join(root, 'settings.json')) ? settings.countries : null) };
@@ -221,8 +224,8 @@ function open(root: string, today: () => string, load: Load) {
 
 export type Reply = { status: number; result: unknown };
 
-export function engine(root: string, today: () => string = localToday, load: Load = loadRates) {
-  let inside = open(root, today, load);
+export function engine(root: string, today: () => string = localToday, load: Load = loadRates, get?: Get) {
+  let inside = open(root, today, load, get);
 
   async function answer(path: string, data: Buffer, fileName: string): Promise<unknown> {
     if (path === 'backup') return packed(root, today());
@@ -234,7 +237,7 @@ export function engine(root: string, today: () => string = localToday, load: Loa
     if (path === 'restore') {
       if (inside.busy) throw new Problem('The statements are being read. Try again in a moment.');
       restore(root, data);
-      inside = open(root, today, load);
+      inside = open(root, today, load, get);
       // The report is made again from the statements, never taken from the backup.
       try { await inside.read(); } catch (e) { console.error(e); }
       return inside.answer('state', Buffer.from(''), '');

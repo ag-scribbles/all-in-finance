@@ -2,6 +2,7 @@
 // is kept as text in Lists!N1 of the workbook, so undo and backups cover it.
 import { monthsLater } from '../src/text.ts';
 import type { SubNote } from './subs.ts';
+import type { Holding } from './market.ts';
 import type { Installment } from '../src/types.ts';
 
 /** What the last statement of a card says. */
@@ -16,7 +17,7 @@ export type Left = { id: string; from: string; to: string; amount: number; known
 /** A payment made with Pay. `bank` is what it took from the bank balance and `base` the date of that balance. `plan` is the calendar line it
  *  was, `part` the installment, and `back` the cells it changed: sheet, cell, before, after. */
 export type Pay = { id: string; debt: string; date: string; amount: number; currency: string; bank: number; base: string; plan?: string; part?: string; before?: string; gone?: true; owed?: number; left?: { id: string; amount: number }; back: [string, string, string | number | null, string | number | null][] };
-export type Notes = { pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
+export type Notes = { market?: Record<string, Holding>; pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
 
 type Debt = { name: string; kind: string; currency: string; owed: number; rate: number };
 type Move = { debt: string; date: string; amount: number };

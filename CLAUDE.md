@@ -21,7 +21,7 @@ When nothing is open, or the person asks what else could be better, suggest up t
 - `My finances` holds real statements and amounts. From that folder, read and change only `requests.json`. If a problem cannot be understood without another file, ask first, say which file and why, and read only that one.
 - Never put anything from `My finances` in code, tests, samples, commits, web searches or messages to anyone.
 - Never delete, move or rebuild anything in `My finances`. If a change needs a new format, the app has to open the old files too.
-- The app never sends data out. The only thing it downloads is the exchange rate. Do not add analytics, accounts, or services that receive data.
+- The app never sends the person's data out. It downloads the exchange rate and, only if the person connects a price key, market prices (`app/market.ts`): that request has the symbol and the key, nothing else. The key never goes in the workbook, backups, logs or git. Do not add analytics, accounts, or services that receive data.
 
 ## Before and after a change
 

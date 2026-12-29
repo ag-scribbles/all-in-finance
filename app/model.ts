@@ -6,6 +6,7 @@ import { subscriptions, type SubEvery } from './subs.ts';
 import type { CanceledCharge } from '../src/classify.ts';
 import { LOOSE } from '../src/stores.ts';
 import { type Case, type Facts, future, readWishes, type Wishes } from './future.ts';
+import { type Holding, type Prices, SYMBOL, worthOn } from './market.ts';
 import { carryOver, closeWeeks, readWeeks, writeWeeks } from './carry.ts';
 import { columnLetters, toDate, toSerial, type Value, Workbook } from './workbook.ts';
 import type { AboutBook } from './categories.ts';
@@ -36,6 +37,8 @@ export type Action =
   | { do: 'sort'; list: { row: number; category: string }[] }
   | { do: 'plan'; debt: string; month: number; amount: number | 'all' }
   | { do: 'asset'; row: number; amount: number }
+  | { do: 'market'; row: number; symbol: string | null; shares?: number | null; amount?: number; date?: string }
+  | { do: 'contribution'; row: number; salary: number; mine: number; match: number }
   | { do: 'retire'; age: number; retireAt: number; monthly: number }
   | { do: 'goal'; row: number | null; name: string; target: number; saved: number; currency: Currency; by: string | null }
   | { do: 'dropGoal'; row: number }
@@ -305,7 +308,26 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
     }
     case 'asset': {
       if (!assets(book).some((x) => x.row === a.row && x.row > 5)) throw new Problem('That is not in Net worth anymore.');
-      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: amountOf(a.amount, { zero: true }) }];
+      const amount = amountOf(a.amount, { zero: true }), name = s(book.get('Net worth', `A${a.row}`)), notes = notesOf(book), held = notes.market?.[name];
+      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: amount }, ...(held ? [saveNotes({ ...notes, market: { ...notes.market, [name]: { ...held, base: { amount, date: today }, wrote: amount } } })] : [])];
+    }
+    case 'market': {
+      const it = heldAt(book, a.row), notes = notesOf(book), symbol = String(a.symbol ?? '').trim().toUpperCase();
+      if (symbol && !SYMBOL.test(symbol)) throw new Problem('Type the symbol of the share or fund, such as VTI.');
+      if (a.shares && !symbol) throw new Problem('Type the symbol of the share or fund, such as VTI.');
+      const date = a.date ? toDate(dateOf(a.date)) : today, was = it.held?.base ?? { amount: it.amount, date: today };
+      if (date > today) throw new Problem('Pick today or a day before.');
+      const base = a.amount === undefined ? was : { amount: amountOf(a.amount, { zero: true }), date }, { symbol: _s, shares: _n, wrote: _w, ...rest } = it.held ?? { base };
+      const held: Holding = { ...rest, base, ...(symbol ? { symbol } : {}), ...(a.shares ? { shares: Math.round(Number(a.shares) * 1e6) / 1e6 } : {}), wrote: base.amount };
+      if (held.shares !== undefined && !(held.shares > 0)) throw new Problem('Type how many shares.');
+      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: base.amount }, saveNotes({ ...notes, market: { ...notes.market, [it.name]: held } })];
+    }
+    case 'contribution': {
+      const it = heldAt(book, a.row), notes = notesOf(book), salary = amountOf(a.salary), [mine, match] = [a.mine, a.match].map((x) => { const p = Number(x); if (x === null || !Number.isFinite(p) || p < 0 || p > 100) throw new Problem('Type the percentages as numbers from 0 to 100.'); return p; }) as [number, number];
+      const each = round((salary * (mine + match)) / 100 / (PAY[aboutOf(book).every].perMonth * 12)), fresh = { amount: round(it.amount + it.each * (it.held ? paydays(book).filter((d) => d > it.held!.base.date && d >= it.cash && d <= today).length : 0)), date: today };
+      // Another amount is for the paychecks from now on.
+      const held: Holding = it.held && Math.abs(each - it.each) < 1 ? { ...it.held, pay: { salary, mine, match } } : { ...it.held, base: fresh, wrote: fresh.amount, pay: { salary, mine, match } };
+      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: held.wrote ?? it.amount }, { sheet: 'Net worth', cell: `G${a.row}`, value: each }, saveNotes({ ...notes, market: { ...notes.market, [it.name]: held } })];
     }
     case 'retire': {
       const age = amountOf(a.age), at = amountOf(a.retireAt);
@@ -467,11 +489,45 @@ function leftEdits(book: Workbook, notes: Notes): Edit[] {
   return [];
 }
 
+const paydays = (book: Workbook): string[] => calendar(book).filter((x) => x.kind === 'Income' && x.what === 'Paycheck').map((x) => toDate(x.serial));
+/** The accounts that can follow the market or grow with each paycheck: retirement, investments, and the ones the person set. */
+function heldAccounts(book: Workbook) {
+  const notes = notesOf(book), cash = toDate(n(book.value('cash_date')) || 1);
+  return assets(book).filter((a) => a.row > 5).map((a) => {
+    const c = (column: string) => book.get('Net worth', `${column}${a.row}`), retirement = c('H') === 'Retirement', investment = c('H') === 'Investment';
+    return { ...a, held: notes.market?.[a.name], retirement, investment, each: retirement ? n(c('G')) : 0, cash };
+  });
+}
+function heldAt(book: Workbook, row: number) {
+  const it = heldAccounts(book).find((x) => x.row === row);
+  if (!it) throw new Problem('That is not in Net worth anymore.');
+  return it;
+}
+export const symbolsOf = (book: Workbook): string[] => heldAccounts(book).flatMap((a) => a.held?.symbol ?? []);
+/** Brings the accounts up to date with the market and the paychecks. */
+function marketEdits(book: Workbook, prices: Prices, today: string): Edit[] {
+  const notes = notesOf(book), days = paydays(book), edits: Edit[] = [], market = { ...notes.market };
+  for (const a of heldAccounts(book)) {
+    let held = a.held;
+    if (!held && !a.each) continue;
+    // Typed in the workbook itself: it starts again from there.
+    if (!held || (held.wrote !== undefined && Math.abs(held.wrote - a.amount) >= 0.005)) held = { ...held, base: { amount: a.amount, date: today }, wrote: a.amount };
+    const { amount } = worthOn(held, a.each, days, prices, today, a.cash);
+    if (held === a.held && Math.abs(amount - a.amount) < 0.005) continue;
+    market[a.name] = { ...held, wrote: amount };
+    if (Math.abs(amount - a.amount) >= 0.005) edits.push({ sheet: 'Net worth', cell: `B${a.row}`, value: amount });
+    edits.push(saveNotes({ ...notes, market: { ...market } }));
+  }
+  return edits;
+}
+
 /** What each card owes after its new purchases and payments. The day and the amount of the last balance stay, so removing an entry takes it back. */
-export function settleEdits(book: Workbook, read: Read[], today: string): Edit[] {
+export function settleEdits(book: Workbook, read: Read[], today: string, prices: Prices = {}): Edit[] {
   if (Number(today.slice(0, 4)) > (n(book.get('Year', 'A1')) || Number(s(book.get('Year', 'A1'))))) return [];
   const later = leftEdits(book, notesOf(book));
   if (later.length) return later; // The rest comes in the next round.
+  const moved = marketEdits(book, prices, today);
+  if (moved.length) return moved;
   const debts = debtsOf(book), edits: Edit[] = [], cards = cardState(book, read, today), base = n(book.value('cash_date'));
   let notes = notesOf(book);
   const old = notes.bank && toSerial(notes.bank.date) === base;
@@ -685,6 +741,13 @@ export function weekEdits(book: Workbook, today: string): Edit[] {
   return value === s(book.get(ENTRIES, WEEKS)) ? [] : [{ sheet: ENTRIES, cell: WEEKS, value }];
 }
 
+const currencyAt = (book: Workbook, row: number): string => s(book.get('Net worth', `C${row}`));
+/** The retirement goal, with what the last paychecks added. */
+function retiredWith(r: { age: number; at: number; have: number; reach: number; add: number; growth: number }, more: number) {
+  const months = Math.max(0, r.at - r.age) * 12, i = r.growth / 12, grown = (1 + i) ** months;
+  return { have: r.have + more, reach: r.reach + more * grown, add: Math.max(0, r.add - (months ? (more * grown) / (i ? (grown - 1) / i : months) : more)) };
+}
+
 /** What each payment of a day leaves, one after the other, with the money that comes in first. The Calendar sheet has only the end of the day. */
 function oneByOne<T extends { date: string; kind: string; usd: number; done: boolean; cash: number | null }>(list: T[]): T[] {
   const out = [...list].sort((a, b) => a.date.localeCompare(b.date) || Number(b.kind === 'Income') - Number(a.kind === 'Income'));
@@ -699,7 +762,7 @@ function oneByOne<T extends { date: string; kind: string; usd: number; done: boo
   return out;
 }
 
-export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[] = []) {
+export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[] = [], prices: Prices = {}) {
   const now = toSerial(today), monday = mondayOf(today);
   const goal = (label: string, column = 'C') => book.get('Goals', `${column}${rowOf(book, 'Goals', label)}`);
   const list = (column: string) => { const out: string[] = []; for (let r = 5; r <= book.rows('Lists'); r++) if (s(book.get('Lists', `${column}${r}`))) out.push(s(book.get('Lists', `${column}${r}`))); return out; };
@@ -713,21 +776,29 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   const items = calendar(book).map(({ serial, ...x }) => ({ ...x, date: toDate(serial) }));
   const year = Number(s(book.get('Year', 'A1')));
   const about = aboutOf(book);
-  const bank = bankNow(book), found = results(book);
+  const bank = bankNow(book), found = results(book), days = paydays(book);
+  // The plan counts the paychecks from the last bank balance on. What they added already is shown here, so it counts once.
+  const holds = new Map(heldAccounts(book).map((a) => [a.row, { ...a, now: a.held ? worthOn(a.held, a.each, days, prices, today, a.cash) : null }]));
+  const more = (a: { row: number; amount: number; usd: number }) => { const later = holds.get(a.row)?.now?.later ?? 0; return { own: later, usd: !later ? 0 : currencyAt(book, a.row) === 'MXN' ? later / n(book.value('fx')) : later }; };
+  const newer = [...holds.values()].reduce((sum, a) => ({ usd: sum.usd + more(a).usd, retired: sum.retired + (a.retirement ? more(a).usd : 0) }), { usd: 0, retired: 0 });
   return {
-    today, year, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: facts.limit + over.carry, base: facts.limit, spent: spent(monday, monday + 7), start: toDate(weeks.start), ...over },
+    today, year, payTimes: PAY[aboutOf(book).every].perMonth * 12, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: facts.limit + over.carry, base: facts.limit, spent: spent(monday, monday + 7), start: toDate(weeks.start), ...over },
     fx: n(book.value('fx')), pay: n(book.value('pay')), living: n(book.value('living')), livingCurrency: s(book.value('living_cur')), payCurrency: s(book.value('pay_cur')),
     balance: { amount: round(n(book.value('cash_now')) + bank.change), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')), checked: n(book.value('cash_now')), since: bank.since, usd: found.start + bank.usd },
-    results: { ...found, worth: found.worth + bank.usd }, future: futureOf(book), subs: subscriptions(entries, notesOf(book).subs ?? {}, canceled, today), once: onceRows(book), upcoming: oneByOne(items), since: sinceBalance(book, now).map((x) => x.row),
+    results: { ...found, worth: found.worth + bank.usd + newer.usd }, future: futureOf(book), subs: subscriptions(entries, notesOf(book).subs ?? {}, canceled, today), once: onceRows(book), upcoming: oneByOne(items), since: sinceBalance(book, now).map((x) => x.row),
     debts: debtsOf(book).map((d) => ({
       name: d.name, kind: d.kind, currency: d.currency, start: n(book.get('Debts', `D${d.row}`)), rate: n(book.get('Debts', `E${d.row}`)), owed: n(book.get('Debts', `F${d.row}`)), usd: n(book.get('Debts', `G${d.row}`)),
       free: typeof book.get('Debts', `I${d.row}`) === 'number' ? day(book.get('Debts', `I${d.row}`)) : s(book.get('Debts', `I${d.row}`)),
       months: Array.from({ length: 12 }, (_, i) => { const c = columnLetters(4 + i), p = book.get('Debts', `${c}${d.block + 3}`); return { plan: p === 'all' ? 'all' : n(p), fixed: book.formula('Debts', `${c}${d.block + 3}`) !== undefined, pays: n(book.get('Debts', `${c}${d.block + 4}`)), left: n(book.get('Debts', `${c}${d.block + 5}`)), interest: n(book.get('Debts', `${c}${d.block + 2}`)) }; }),
     })),
-    assets: assets(book).map((a) => (a.row === 5 ? { ...a, amount: round(a.amount + bank.change), usd: a.usd + bank.usd } : a)),
+    assets: assets(book).map((a) => {
+      if (a.row === 5) return { ...a, amount: round(a.amount + bank.change), usd: a.usd + bank.usd, retirement: false, investment: false, each: 0, held: null };
+      const h = holds.get(a.row)!, x = more(a);
+      return { ...a, amount: round(a.amount + x.own), usd: a.usd + x.usd, retirement: h.retirement, investment: h.investment, each: h.each, held: h.held ? { symbol: h.held.symbol ?? null, shares: h.held.shares ?? null, base: h.held.base, pay: h.held.pay ?? null, added: h.now!.added, checks: h.now!.checks, market: h.now!.market } : null };
+    }),
     goals: {
       main: [5, 6, 7].map((r) => ({ name: s(book.get('Goals', `A${r}`)), target: n(book.get('Goals', `B${r}`)), have: n(book.get('Goals', `C${r}`)), when: typeof book.get('Goals', `G${r}`) === 'number' ? day(book.get('Goals', `G${r}`)) : s(book.get('Goals', `G${r}`)) })),
-      retire: { age: n(goal('Your age')), at: n(goal('Age you want to retire')), monthly: n(goal('Monthly costs then')), goingIn: n(goal('Going in each month now')), have: n(goal('You have now')), need: n(goal('You need')), reach: n(goal('You would reach, at what goes in now')), add: n(goal('Add each month to get there')), times: n(goal('Years of costs to save')), growth: n(goal('Growth a year above inflation')) },
+      retire: ((r) => ({ ...r, ...retiredWith(r, newer.retired) }))({ age: n(goal('Your age')), at: n(goal('Age you want to retire')), monthly: n(goal('Monthly costs then')), goingIn: n(goal('Going in each month now')), have: n(goal('You have now')), need: n(goal('You need')), reach: n(goal('You would reach, at what goes in now')), add: n(goal('Add each month to get there')), times: n(goal('Years of costs to save')), growth: n(goal('Growth a year above inflation')) }),
       own: Array.from({ length: GOALS.last - GOALS.first + 1 }, (_, i) => GOALS.first + i).filter((r) => s(book.get('Goals', `A${r}`))).map((r) => ({ row: r, name: s(book.get('Goals', `A${r}`)), target: n(book.get('Goals', `B${r}`)), saved: n(book.get('Goals', `C${r}`)), currency: s(book.get('Goals', `E${r}`)), by: day(book.get('Goals', `G${r}`)), each: n(book.get('Goals', `H${r}`)) })),
     },
     left: (notesOf(book).left ?? []).flatMap((g) => { const row = g.ask && leftRow(book, g); return row ? [{ row, from: g.from, card: g.card ?? null }] : []; }),

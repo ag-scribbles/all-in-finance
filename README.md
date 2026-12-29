@@ -2,7 +2,7 @@
 
 Upload your bank statements. The app puts each one in the folder of its month, works out your pay, bills and spending, and makes a plan for your year: what you can spend this week, how to pay your cards, and when you reach your goals.
 
-It runs on your own computer or phone. Your statements are never sent anywhere, and it never asks for a bank password. With accounts in both countries, it downloads the public dollar to peso rate once a day, and nothing else.
+It runs on your own computer or phone. Your statements are never sent anywhere, and it never asks for a bank password. With accounts in both countries, it downloads the public dollar to peso rate once a day. Market prices for your investments are optional, and only the symbols are asked for.
 
 ## On an iPhone or Android phone
 
@@ -81,6 +81,9 @@ The plan and the projections are estimates, not financial advice.
 - **Where your week went:** on Today, the categories with the most spending. On Monday and Tuesday it shows the week that ended.
 - **Gauges:** Debts, Installments and Goals show progress like a speedometer: red when it starts, yellow from a third, green from two thirds. With 20% interest a year or more it stays red until it is paid off. A card that charges nothing itself, but has payment plans with a monthly fee or interest, shows the yearly cost of those plans and counts as high interest too. The cost comes from the first terms of the plan, tax included. Change `COSTLY` in `app/page.html` to use another rate.
 - **Subscriptions:** the card each one is charged to, the next date, the day to cancel by, and the steps. The dates come from past charges. Press "I canceled it", and the app warns you if it charges again. It cannot cancel for you.
+- **Your investments:** in Goals. Retirement and investment accounts follow the market at each day's close, and the goal "Retire at" moves with them. For each account give the symbol of the fund it holds, or a symbol and the number of shares, and the date of its last balance. If you do not know the fund, `SPY` follows the 500 largest US companies, and the result is an estimate. "Update balance" starts again from the number you type.
+- **What goes in each paycheck:** your salary, the percentage you put in before taxes, and the one your employer adds. Each payday it is added to the account and buys at that day's price. The paycheck in your plan does not change, because this money never reaches the bank.
+- **Market prices:** off until you connect a free key from [Alpha Vantage](https://www.alphavantage.co/support/#api-key). Only the symbols and the key are sent, never an amount or a name. The key stays in `data/.prices-key` inside `My finances`, and it is not in the backups. Do not share that file. The free key allows 25 requests a day, for personal use. The phone version cannot get market prices: there the accounts move with your paychecks, and with the balances you type.
 
 ## Make it better for you
 
