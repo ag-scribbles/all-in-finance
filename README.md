@@ -78,6 +78,7 @@ The plan and the projections are estimates, not financial advice.
 - An expense split in months is an installment only when the statement says so, or when you press "Add a plan".
 - **Categories:** well-known stores are in `src/stores.ts`. A name it does not know stays in Other until you change it. Nothing is sent online. What you choose with "Change" wins and is remembered in `data/stores.json`. "Undo" on the message leaves the store alone.
 - **Where your week went:** on Today, the categories with the most spending. On Monday and Tuesday it shows the week that ended.
+- **Gauges:** Debts, Installments and Goals show progress like a speedometer: red when it starts, yellow from a third, green from two thirds. With 20% interest a year or more it stays red until it is paid off. Change `COSTLY` in `app/page.html` to use another rate.
 - **Subscriptions:** the card each one is charged to, the next date, the day to cancel by, and the steps. The dates come from past charges. Press "I canceled it", and the app warns you if it charges again. It cannot cancel for you.
 
 ## Make it better for you
