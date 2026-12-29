@@ -6,7 +6,7 @@ import { subscriptions, type SubEvery } from './subs.ts';
 import type { CanceledCharge } from '../src/classify.ts';
 import { LOOSE } from '../src/stores.ts';
 import { type Case, type Facts, future, readWishes, type Wishes } from './future.ts';
-import { type Holding, type Prices, SYMBOL, worthOn } from './market.ts';
+import { type Fund, type Holding, type Prices, rebase, SYMBOL, worthOn } from './market.ts';
 import { carryOver, closeWeeks, readWeeks, writeWeeks } from './carry.ts';
 import { columnLetters, toDate, toSerial, type Value, Workbook } from './workbook.ts';
 import type { AboutBook } from './categories.ts';
@@ -37,7 +37,7 @@ export type Action =
   | { do: 'sort'; list: { row: number; category: string }[] }
   | { do: 'plan'; debt: string; month: number; amount: number | 'all' }
   | { do: 'asset'; row: number; amount: number }
-  | { do: 'market'; row: number; symbol: string | null; shares?: number | null; amount?: number; date?: string }
+  | { do: 'market'; row: number; symbol: string | null; shares?: number | null; amount?: number; date?: string; funds?: { name: string; shares?: number | null; amount: number; still?: boolean }[] }
   | { do: 'contribution'; row: number; salary: number; mine: number; match: number }
   | { do: 'retire'; age: number; retireAt: number; monthly: number }
   | { do: 'goal'; row: number | null; name: string; target: number; saved: number; currency: Currency; by: string | null }
@@ -309,7 +309,7 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
     case 'asset': {
       if (!assets(book).some((x) => x.row === a.row && x.row > 5)) throw new Problem('That is not in Net worth anymore.');
       const amount = amountOf(a.amount, { zero: true }), name = s(book.get('Net worth', `A${a.row}`)), notes = notesOf(book), held = notes.market?.[name];
-      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: amount }, ...(held ? [saveNotes({ ...notes, market: { ...notes.market, [name]: { ...held, base: { amount, date: today }, wrote: amount } } })] : [])];
+      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: amount }, ...(held ? [saveNotes({ ...notes, market: { ...notes.market, [name]: rebase(held, amount, today) } })] : [])];
     }
     case 'market': {
       const it = heldAt(book, a.row), notes = notesOf(book), symbol = String(a.symbol ?? '').trim().toUpperCase();
@@ -317,7 +317,19 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       if (a.shares && !symbol) throw new Problem('Type the symbol of the share or fund, such as VTI.');
       const date = a.date ? toDate(dateOf(a.date)) : today, was = it.held?.base ?? { amount: it.amount, date: today };
       if (date > today) throw new Problem('Pick today or a day before.');
-      const base = a.amount === undefined ? was : { amount: amountOf(a.amount, { zero: true }), date }, { symbol: _s, shares: _n, wrote: _w, ...rest } = it.held ?? { base };
+      if (a.funds?.length) {
+        const funds: Fund[] = a.funds.slice(0, 30).map((f) => {
+          const name = String(f.name ?? '').trim().slice(0, 60), code = name.toUpperCase();
+          if (!name) throw new Problem('Type the symbol or the name of each fund.');
+          if (!f.still && !SYMBOL.test(code)) throw new Problem(`${name} is not a market symbol. Correct it, or mark that it keeps its value.`);
+          if (f.shares && !(Number(f.shares) > 0)) throw new Problem(`Type how many shares of ${name}.`);
+          return { name: f.still ? name : code, amount: amountOf(f.amount, { zero: true }), ...(f.still ? {} : { symbol: code }), ...(f.shares && !f.still ? { shares: Math.round(Number(f.shares) * 1e6) / 1e6 } : {}) };
+        });
+        const amount = round(funds.reduce((n, f) => n + f.amount, 0));
+        if (!amount) throw new Problem('Type how much is in each fund.');
+        return [{ sheet: 'Net worth', cell: `B${a.row}`, value: amount }, saveNotes({ ...notes, market: { ...notes.market, [it.name]: { ...(it.held?.pay ? { pay: it.held.pay } : {}), funds, base: { amount, date }, wrote: amount } } })];
+      }
+      const base = a.amount === undefined ? was : { amount: amountOf(a.amount, { zero: true }), date }, { symbol: _s, shares: _n, funds: _f, wrote: _w, ...rest } = it.held ?? { base };
       const held: Holding = { ...rest, base, ...(symbol ? { symbol } : {}), ...(a.shares ? { shares: Math.round(Number(a.shares) * 1e6) / 1e6 } : {}), wrote: base.amount };
       if (held.shares !== undefined && !(held.shares > 0)) throw new Problem('Type how many shares.');
       return [{ sheet: 'Net worth', cell: `B${a.row}`, value: base.amount }, saveNotes({ ...notes, market: { ...notes.market, [it.name]: held } })];
@@ -326,7 +338,7 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       const it = heldAt(book, a.row), notes = notesOf(book), salary = amountOf(a.salary), [mine, match] = [a.mine, a.match].map((x) => { const p = Number(x); if (x === null || !Number.isFinite(p) || p < 0 || p > 100) throw new Problem('Type the percentages as numbers from 0 to 100.'); return p; }) as [number, number];
       const each = round((salary * (mine + match)) / 100 / (PAY[aboutOf(book).every].perMonth * 12)), fresh = { amount: round(it.amount + it.each * (it.held ? paydays(book).filter((d) => d > it.held!.base.date && d >= it.cash && d <= today).length : 0)), date: today };
       // Another amount is for the paychecks from now on.
-      const held: Holding = it.held && Math.abs(each - it.each) < 1 ? { ...it.held, pay: { salary, mine, match } } : { ...it.held, base: fresh, wrote: fresh.amount, pay: { salary, mine, match } };
+      const held: Holding = it.held && Math.abs(each - it.each) < 1 ? { ...it.held, pay: { salary, mine, match } } : { ...rebase(it.held ?? { base: fresh }, fresh.amount, today), pay: { salary, mine, match } };
       return [{ sheet: 'Net worth', cell: `B${a.row}`, value: held.wrote ?? it.amount }, { sheet: 'Net worth', cell: `G${a.row}`, value: each }, saveNotes({ ...notes, market: { ...notes.market, [it.name]: held } })];
     }
     case 'retire': {
@@ -503,7 +515,7 @@ function heldAt(book: Workbook, row: number) {
   if (!it) throw new Problem('That is not in Net worth anymore.');
   return it;
 }
-export const symbolsOf = (book: Workbook): string[] => heldAccounts(book).flatMap((a) => a.held?.symbol ?? []);
+export const symbolsOf = (book: Workbook): string[] => heldAccounts(book).flatMap((a) => a.held?.funds?.flatMap((f) => f.symbol ?? []) ?? a.held?.symbol ?? []);
 /** Brings the accounts up to date with the market and the paychecks. */
 function marketEdits(book: Workbook, prices: Prices, today: string): Edit[] {
   const notes = notesOf(book), days = paydays(book), edits: Edit[] = [], market = { ...notes.market };
@@ -511,7 +523,7 @@ function marketEdits(book: Workbook, prices: Prices, today: string): Edit[] {
     let held = a.held;
     if (!held && !a.each) continue;
     // Typed in the workbook itself: it starts again from there.
-    if (!held || (held.wrote !== undefined && Math.abs(held.wrote - a.amount) >= 0.005)) held = { ...held, base: { amount: a.amount, date: today }, wrote: a.amount };
+    if (!held || (held.wrote !== undefined && Math.abs(held.wrote - a.amount) >= 0.005)) held = rebase(held ?? { base: { amount: a.amount, date: today } }, a.amount, today);
     const { amount } = worthOn(held, a.each, days, prices, today, a.cash);
     if (held === a.held && Math.abs(amount - a.amount) < 0.005) continue;
     market[a.name] = { ...held, wrote: amount };
@@ -794,7 +806,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
     assets: assets(book).map((a) => {
       if (a.row === 5) return { ...a, amount: round(a.amount + bank.change), usd: a.usd + bank.usd, retirement: false, investment: false, each: 0, held: null };
       const h = holds.get(a.row)!, x = more(a);
-      return { ...a, amount: round(a.amount + x.own), usd: a.usd + x.usd, retirement: h.retirement, investment: h.investment, each: h.each, held: h.held ? { symbol: h.held.symbol ?? null, shares: h.held.shares ?? null, base: h.held.base, pay: h.held.pay ?? null, added: h.now!.added, checks: h.now!.checks, market: h.now!.market } : null };
+      return { ...a, amount: round(a.amount + x.own), usd: a.usd + x.usd, retirement: h.retirement, investment: h.investment, each: h.each, held: h.held ? { symbol: h.held.symbol ?? null, shares: h.held.shares ?? null, funds: h.now!.funds, base: h.held.base, pay: h.held.pay ?? null, added: h.now!.added, checks: h.now!.checks, market: h.now!.market } : null };
     }),
     goals: {
       main: [5, 6, 7].map((r) => ({ name: s(book.get('Goals', `A${r}`)), target: n(book.get('Goals', `B${r}`)), have: n(book.get('Goals', `C${r}`)), when: typeof book.get('Goals', `G${r}`) === 'number' ? day(book.get('Goals', `G${r}`)) : s(book.get('Goals', `G${r}`)) })),

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { closeOn, Market, type Prices, pricesFrom, worthOn } from '../app/market.ts';
+import { closeOn, lastClose, Market, type Prices, pricesFrom, worthOn } from '../app/market.ts';
 import { Store } from '../app/store.ts';
 import { buildWorkbook } from '../app/build.ts';
 import { plan } from './plan.ts';
@@ -66,4 +66,36 @@ test('market: the goal moves with the price, and undo takes it back', () => {
   near(it().amount, 6380); assert.equal(it().held!.symbol, 'VTI'); near(it().held!.market, 1080); near(s.goals.retire.have, 6380); near(s.results.worth, was.results.worth - was.assets.find((a) => a.row === row)!.usd + 6380);
   store.undo(); near(it().amount, was.assets.find((a) => a.row === row)!.amount); assert.equal(it().held?.symbol ?? null, null);
   assert.throws(() => store.change({ do: 'market', row, symbol: 'not a symbol!' }), /symbol/); assert.throws(() => store.change({ do: 'contribution', row, salary: 1000, mine: 500, match: 0 }), /percentages/);
+});
+
+const two: Prices = { AAA: { '2026-12-31': 10, '2027-01-15': 12 }, BBB: { '2026-12-31': 50, '2027-01-15': 40 } };
+const three = [{ name: 'aaa', shares: 60, amount: 600 }, { name: 'BBB', amount: 300 }, { name: 'Stable value', amount: 100, still: true }];
+test('market: an account with several funds moves with each one, and a paycheck buys all of them', () => {
+  const h = { funds: [{ name: 'AAA', symbol: 'AAA', shares: 60, amount: 600 }, { name: 'BBB', symbol: 'BBB', amount: 300 }, { name: 'Stable value', amount: 100 }], base: { amount: 1000, date: '2026-12-31' } };
+  const w = worthOn(h, 100, ['2027-01-08'], two, '2027-01-16');
+  // 60 x 12, 300 x 0.8, 100, and the paycheck: 60 x 1.2, 30 x 0.8, 10.
+  near(w.amount, 720 + 240 + 100 + 72 + 24 + 10); near(w.added, 100); near(w.market, 66); assert.deepEqual(w.funds.map((f) => f.amount), [792, 264, 110]);
+  near(worthOn(h, 100, [], {}, '2027-01-16').amount, 1000);
+});
+test('market: funds are saved with their sum, and a new balance keeps their parts', () => {
+  const today = { day: '2026-12-31' }, { store, it } = start(today), row = it().row; store.prices = () => two;
+  store.change({ do: 'contribution', row, salary: 52000, mine: 5, match: 4 });
+  store.change({ do: 'market', row, symbol: null, funds: three, date: '2026-12-31' });
+  near(it().amount, 1000); assert.deepEqual(store.symbols(), ['AAA', 'BBB']); assert.equal(it().held!.pay!.mine, 5); assert.equal(it().held!.funds.length, 3);
+  store.change({ do: 'asset', row, amount: 2000 }); assert.deepEqual(it().held!.funds.map((f) => f.amount), [1200, 600, 200]);
+  store.undo(); assert.deepEqual(it().held!.funds.map((f) => f.amount), [600, 300, 100]);
+  assert.throws(() => store.change({ do: 'market', row, symbol: null, funds: [{ name: 'Stable value', amount: 5 }] }), /market symbol/);
+  assert.throws(() => store.change({ do: 'market', row, symbol: null, funds: [{ name: '', amount: 5 }] }), /name of each/);
+  store.change({ do: 'market', row, symbol: 'AAA', amount: 500, date: '2026-12-31' }); assert.equal(it().held!.funds.length, 0); assert.equal(it().held!.symbol, 'AAA');
+});
+test('market: a price that is already the last one is not asked for again', async () => {
+  assert.equal(lastClose(new Date('2027-01-05T15:00:00Z')), '2027-01-04'); assert.equal(lastClose(new Date('2027-01-06T02:00:00Z')), '2027-01-05'); assert.equal(lastClose(new Date('2027-01-04T15:00:00Z')), '2027-01-01');
+  const root = mkdtempSync(join(tmpdir(), 'market-')), old = { '2020-01-02': '5' }; let asked = 0, closes: Record<string, string> = { '2999-01-01': '5' };
+  const make = () => new Market(root, async () => { asked++; return answer(closes); }, 0), m = make();
+  m.setKey('SAMPLEKEY123'); await m.refresh(['AAA', 'BBB']); assert.equal(asked, 2);
+  await m.refresh(['AAA', 'BBB'], true); assert.equal(asked, 2);
+  m.setKey('SAMPLEKEY456'); await m.refresh(['AAA', 'BBB'], true); assert.equal(asked, 3); // One price shows that a new key works.
+  closes = old; await m.refresh(['CCC']); assert.equal(asked, 4);
+  await make().refresh(['CCC']); assert.equal(asked, 4); // Opening the app again does not use up the day.
+  await make().refresh(['CCC'], true); assert.equal(asked, 5);
 });
