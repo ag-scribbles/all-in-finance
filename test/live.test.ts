@@ -209,3 +209,35 @@ test('pay: when the statement brings the same payment, it counts once', () => {
   const r = store.addStatements('Date,Account,Description,Amount,Currency,USD,MXN,Type,Category\n2027-01-05,US - Bank,PAYMENT TO GOLD CARD,-90,USD,-90,-1620,transfer,Card payment\n');
   assert.equal(r.matched, 1); near(see().bank, was.bank - 90); near(store.state().entries.length, was.entries + 1);
 });
+
+const byAccount = (accounts: { name: string; currency: 'USD' | 'MXN'; amount: number }[], more = {}) => ({ do: 'balance' as const, amount: 0, paid: [], notPaid: [], accounts, ...more });
+test('accounts: the bank balance is their sum, and each one follows its own entries', () => {
+  const { store } = open(); store.settle();
+  const fx = store.state().fx, it = () => store.state().balance, of = (name: string) => it().accounts.find((a) => a.name === name)!;
+  store.change(byAccount([{ name: 'US - Bank', currency: 'USD', amount: 900 }, { name: 'MX - Debit', currency: 'MXN', amount: 1800 }]));
+  near(it().amount, 900 + Math.round(180000 / fx) / 100); near(it().loose, 0);
+  store.change(buy('Lamp', 'US - Bank', 40)); near(of('US - Bank').amount, 860); near(of('MX - Debit').amount, 1800);
+  store.change(buy('Tacos', 'MX - Debit', 200, { currency: 'MXN' })); near(of('MX - Debit').amount, 1600); near(of('US - Bank').amount, 860); near(it().loose, 0);
+  store.change(buy('Fan', 'Cash', 30)); near(it().accounts.reduce((n, a) => n + a.own, 0), it().amount);
+  store.change(buy('Hat', 'US - Other', 25)); near(it().loose, -25); // An account that was not in the list.
+  store.undo(); near(it().loose, 0); store.settle(); near(of('US - Bank').amount, 860);
+  // One balance for all of them forgets the split, but not their names.
+  store.change(down(it().amount)); assert.equal(it().accounts.length, 0); assert.ok(it().known.some((a) => a.name === 'US - Bank'));
+});
+test('accounts: a payment comes out of the account that paid it, once', () => {
+  const { store, now } = payments(), of = () => store.state().balance.accounts.map((a) => a.amount);
+  const two = (first: number) => byAccount([{ name: 'US - Bank', currency: 'USD', amount: first }, { name: 'US - Savings', currency: 'USD', amount: 50 }]);
+  store.change(two(now)); 
+  const pay = { do: 'pay' as const, debt: 'Gold card', account: 'US - Bank', amount: 20, currency: 'USD' as const, date: store.state().today, plan: null, as: null, part: null, whole: false, inBank: false, inOwed: false };
+  store.change(pay as never); near(of()[0]!, now - 20); near(of()[1]!, 50); near(store.state().balance.loose, 0);
+  store.change(two(now - 20)); near(of()[0]!, now - 20); near(store.state().balance.loose, 0); // The new balance has it already.
+});
+test('accounts: names are checked, one alone has all the money, and a removed one stays out', () => {
+  const { store } = open(); store.settle();
+  store.change(buy('Lamp', 'US - Old', 1)); assert.ok(store.state().balance.known.some((a) => a.name === 'US - Old'));
+  assert.throws(() => store.change(byAccount([{ name: ' ', currency: 'USD', amount: 1 }])), /name of each account/);
+  assert.throws(() => store.change(byAccount([{ name: 'A', currency: 'USD', amount: 1 }, { name: 'A', currency: 'USD', amount: 2 }])), /twice/);
+  store.change(byAccount([{ name: 'US - Bank', currency: 'USD', amount: 700 }], { gone: ['US - Old'] }));
+  store.change(buy('Vase', 'US - Old', 5)); near(store.state().balance.accounts[0]!.amount, 695); near(store.state().balance.loose, 0);
+  assert.ok(!store.state().balance.known.some((a) => a.name === 'US - Old'));
+});

@@ -658,13 +658,23 @@ function screenBalances(shots, changed) {
   if (!found.length) return { box: null, used: () => 0, list: () => [], said: () => [] };
   const [otherLabel, others] = field(`Money in other bank accounts, not in ${shots.length > 1 ? 'these pictures' : 'this picture'}${two ? `, in ${S.balance.currency === 'MXN' ? 'pesos' : 'dollars'}` : ''} (optional)`, { ...amountInput(), required: false, oninput: () => sum() });
   const total = el('div', { class: 'num', style: 'font-weight:650', role: 'status' }), items = S.upcoming.filter((u) => S.since.includes(u.row)), checks = items.map((u) => [u, el('input', { type: 'checkbox', checked: u.date < S.today })]);
-  const bank = el('div', { style: 'gap:12px' }, otherLabel, total, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null);
+  const mine = S.balance.accounts ?? [], restNote = el('div', { class: 'soft small num' });
+  const NEW = '\u0000', knows = S.balance.known ?? [], keyOf = (f) => (f.key && f.key !== 'screen' ? f.key : undefined);
+  /** Which debit account it is: seen before, by its name or by the number it ends with. */
+  const accountOf = (f) => (knows.find((a) => a.key && a.key === f.key) ?? knows.find((a) => a.name === f.name) ?? knows.find((a) => /^\d{3,5}$/.test(f.key ?? '') && a.name.endsWith(f.key)))?.name ?? (knows.length ? '' : NEW);
+  const nameOf = (r) => (r.which.value === NEW ? r.f.name.slice(0, 56) : r.which.value);
+  /** The accounts that the pictures do not show. Their amounts stay. */
+  const rest = () => { const shown = new Set(bankRows().map(nameOf)); return mine.filter((a) => !shown.has(a.name)); };
+  const restSum = () => { const list = rest(); return list.length ? Math.round(list.reduce((n, a) => n + a.own, 0) * 100) / 100 : ''; };
+  let touched = false; others.addEventListener('input', () => { touched = true; });
+  const bank = el('div', { style: 'gap:12px' }, otherLabel, restNote, total, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null);
   const rows = found.map((f) => {
     const [toLabel, to] = field('This is', { onchange: () => sum() }, [['', 'Choose what it is'], ...places, ['skip', 'Do not use it']].map(([v, t]) => el('option', { value: v, selected: v === (f.to ?? '') }, t)));
     const [amountLabel, amount] = field('Balance', { ...amountInput(f.amount === null ? '' : f.amount.toFixed(2)), required: false, oninput: () => sum() });
     const [moneyLabel, money] = field('In', { onchange: () => sum() }, [['USD', 'Dollars'], ['MXN', 'Pesos']].map(([v, t]) => el('option', { value: v, selected: v === (f.mexico ? 'MXN' : 'USD') }, t)));
+    const [whichLabel, which] = field('Which account', { onchange: () => sum() }, [['', 'Choose the account'], ...knows.map((a) => [a.name, shortName(a.name)]), [NEW, 'One that is not in this list']].map(([v, t]) => el('option', { value: v, selected: v === accountOf(f) }, t)));
     const hint = el('div', { class: 'soft small num' }), picks = f.choices.length > 1 ? el('details', {}, el('summary', { class: 'soft small', style: 'cursor:pointer' }, 'Use another amount of the picture'), el('div', { class: 'chips', style: 'margin:8px 0 0' }, f.choices.map((c) => el('button', { type: 'button', class: 'num', style: 'font-size:13px;text-align:left', onclick: () => { amount.value = c.amount.toFixed(2); sum(); } }, `${c.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })} ${c.label}`)))) : null;
-    return { f, to, amount, money, amountLabel, moneyLabel, picks, hint, box: el('div', { class: 'item', style: 'margin:0;display:grid;gap:10px' }, el('div', { style: 'font-weight:700;overflow-wrap:anywhere' }, f.name), el('div', { class: 'fields' }, toLabel, amountLabel, moneyLabel), picks, hint) };
+    return { f, to, amount, money, which, whichLabel, amountLabel, moneyLabel, picks, hint, box: el('div', { class: 'item', style: 'margin:0;display:grid;gap:10px' }, el('div', { style: 'font-weight:700;overflow-wrap:anywhere' }, f.name), el('div', { class: 'fields' }, toLabel, whichLabel, amountLabel, moneyLabel), picks, hint) };
   });
   const used = () => rows.filter((r) => r.to.value !== 'skip'), bankRows = () => rows.filter((r) => r.to.value === 'bank'), inBank = (r) => { const x = readNumber(r.amount.value), c = S.balance.currency; return !two || r.money.value === c ? x : c === 'MXN' ? x * S.fx : x / S.fx; };
   const all = () => Math.round((bankRows().reduce((n, r) => n + inBank(r), 0) + (others.value.trim() ? readNumber(others.value) : 0)) * 100) / 100;
@@ -672,9 +682,11 @@ function screenBalances(shots, changed) {
     for (const r of rows) {
       const v = r.to.value, d = S.debts.find((x) => `debt:${x.name}` === v), a = S.assets.find((x) => x.row > 5 && `asset:${x.name}` === v);
       r.amountLabel.style.display = v === 'skip' ? 'none' : ''; if (r.picks) r.picks.style.display = v === 'skip' ? 'none' : '';
-      r.moneyLabel.style.display = v !== 'bank' || !two ? 'none' : ''; r.hint.textContent = d ? `The app says you owe ${own(d.owed, d.currency, true)} now.` : a ? `The app says ${own(a.amount, a.currency)} now.` : '';
+      r.moneyLabel.style.display = v !== 'bank' || !two ? 'none' : ''; r.whichLabel.style.display = v !== 'bank' || !knows.length ? 'none' : ''; r.hint.textContent = d ? `The app says you owe ${own(d.owed, d.currency, true)} now.` : a ? `The app says ${own(a.amount, a.currency)} now.` : '';
     }
-    const whole = bankRows().length > 0 && bankRows().every((r) => r.amount.value.trim()); bank.style.display = whole ? 'grid' : 'none';
+    const whole = bankRows().length > 0 && bankRows().every((r) => r.amount.value.trim() && r.which.value); bank.style.display = whole ? 'grid' : 'none';
+    if (!touched) others.value = restSum();
+    restNote.textContent = rest().map((a) => `${shortName(a.name)} ${own(a.amount, a.currency, true)}`).join(', '); restNote.style.display = rest().length ? '' : 'none';
     const t = all(); total.textContent = Number.isFinite(t) ? `Your bank balance will be ${own(t, S.balance.currency, true)}. Now it is ${own(S.balance.amount, S.balance.currency, true)}.` : 'Check the amounts above.';
     if (box.isConnected) changed();
   }
@@ -685,9 +697,14 @@ function screenBalances(shots, changed) {
     for (const r of used()) {
       if (!r.to.value) throw new Error(`Choose what “${r.f.name}” is, or pick Do not use it.`);
       if (!Number.isFinite(readNumber(r.amount.value))) throw new Error(`Type the balance of “${r.f.name}”, or pick Do not use it.`);
+      if (r.to.value === 'bank' && !r.which.value) throw new Error(`Choose which account “${r.f.name}” is.`);
+      if (r.to.value === 'bank' && bankRows().some((x) => x !== r && nameOf(x) === nameOf(r))) throw new Error(`Two balances go to ${shortName(nameOf(r))}. Choose another account for one of them.`);
       if (r.to.value !== 'bank' && used().some((x) => x !== r && x.to.value === r.to.value)) throw new Error(`Two balances go to ${r.to.selectedOptions[0].textContent}. Keep one of them.`);
     }
-    if (bankRows().length) { if (!Number.isFinite(all())) throw new Error('Check the money in other bank accounts.'); list.push({ do: 'balance', amount: all(), paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }); }
+    if (bankRows().length) { if (!Number.isFinite(all())) throw new Error('Check the money in other bank accounts.'); 
+      const accounts = bankRows().map((r) => ({ name: nameOf(r), key: keyOf(r.f), amount: readNumber(r.amount.value), currency: two ? r.money.value : S.balance.currency })), more = others.value.trim() ? readNumber(others.value) : 0;
+      if (more !== 0 && more === restSum()) accounts.push(...rest().map(({ name, amount, currency }) => ({ name, amount, currency }))); else if (more) accounts.push({ name: 'Other accounts', amount: more, currency: S.balance.currency });
+      list.push({ do: 'balance', amount: all(), accounts, paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }); }
     for (const r of used()) {
       const v = r.to.value, amount = readNumber(r.amount.value);
       if (v.startsWith('debt:')) list.push({ do: 'owed', debt: v.slice(5), amount }); else if (v.startsWith('asset:')) list.push({ do: 'asset', row: S.assets.find((a) => a.row > 5 && a.name === v.slice(6)).row, amount });
@@ -695,17 +712,41 @@ function screenBalances(shots, changed) {
     return list;
   } };
 }
+/** One box for each debit account. The app adds them up. */
 function balanceDialog() {
-  const [label, amount] = field(`Money in the bank now, all accounts together${inWord(S.balance.currency)}`, { ...amountInput(), placeholder: String(S.balance.amount) });
+  const B = { accounts: [], known: [], loose: 0, ...S.balance }, two = S.both !== false, now = new Map(B.accounts.map((a) => [a.name, a])), gone = [], box = el('div', { style: 'display:grid;gap:12px' }), total = el('div', { class: 'num', style: 'font-weight:650', role: 'status' });
+  const word = (c) => (two ? `, in ${c === 'MXN' ? 'pesos' : 'dollars'}` : ''), rows = B.known.map((a) => ({ name: a.name, currency: a.currency, amount: now.has(a.name) ? String(now.get(a.name).amount) : '' }));
+  const [allLabel, all] = field(`Money in the bank now, all accounts together${word(B.currency)}`, { ...amountInput(), placeholder: String(B.amount) });
+  const worth = (r) => { const x = readNumber(r.amount); return r.currency === B.currency ? x : B.currency === 'MXN' ? x * S.fx : x / S.fx; };
+  const sum = () => { const typed = rows.filter((r) => r.amount.trim()), t = typed.reduce((n, r) => n + worth(r), 0); total.textContent = !rows.length ? '' : Number.isNaN(t) ? 'Check the amounts above.' : `Together ${own(t, B.currency, true)}. The app has ${own(B.amount, B.currency, true)} now.`; };
+  function show() {
+    const drop = (r) => el('button', { type: 'button', class: 'link small', style: 'padding:0;justify-self:start', onclick: () => { rows.splice(rows.indexOf(r), 1); if (!r.fresh) gone.push(r.name); show(); } }, 'Remove');
+    box.replaceChildren(...(rows.length ? rows.map((r) => {
+      const [label, amount] = field(r.fresh ? 'Balance' : `${shortName(r.name)}${word(r.currency)}`, { ...amountInput(r.amount), oninput: (e) => { r.amount = e.target.value; sum(); } });
+      if (!r.fresh) return el('div', { style: 'display:grid;gap:4px' }, label, drop(r));
+      const [nameLabel] = field('Name of the account', { value: r.name, maxLength: 56, required: true, placeholder: 'Savings 1234', oninput: (e) => { r.name = e.target.value.trim(); } });
+      const [moneyLabel] = field('In', { onchange: (e) => { r.currency = e.target.value; sum(); } }, [['USD', 'Dollars'], ['MXN', 'Pesos']].map(([v, t]) => el('option', { value: v, selected: v === r.currency }, t)));
+      return el('div', { class: 'item', style: 'margin:0;display:grid;gap:10px' }, el('div', { class: 'fields' }, nameLabel, label, two ? moneyLabel : null), drop(r));
+    }) : [allLabel]), el('button', { type: 'button', class: 'plain', style: 'justify-self:start', onclick: () => { rows.push({ name: '', currency: B.currency, amount: '', fresh: true }); show(); box.querySelector('.item:last-of-type input')?.focus(); } }, rows.length ? 'Add another account' : 'Enter it by account'), total);
+    sum();
+  }
+  show();
   const items = S.upcoming.filter((u) => S.since.includes(u.row)), checks = items.map((u) => [u, el('input', { type: 'checkbox', checked: u.date < S.today })]);
-  popup('Update your bank balance', [label, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null, said('If it went down and no entry says why, the difference counts as spending. Then you can say if it paid a card.')], 'Save balance',
-    async () => { await saveAnd(() => ({ do: 'balance', amount: readNumber(amount.value), paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }), 'Bank balance updated')(); if (S.left?.length) scrollTo(0, 0); });
+  popup('Update your bank balance', [rows.length ? said('Type what each debit account has now. Type 0 if it is empty.') : null, box, Math.abs(B.loose) >= .5 ? said(`${own(Math.abs(B.loose), B.currency, true)} ${B.loose < 0 ? 'went out' : 'came in'} without an account. Put it in the account it moved in.`) : null, items.length ? el('div', {}, el('div', { class: 'soft', style: 'margin-bottom:6px' }, 'Which of these already went through?'), ...checks.map(([u, c]) => el('label', { class: 'switch' }, c, el('span', { class: 'num' }, `${u.what}, ${when(u.date)}, ${own(u.amount, u.currency)}`)))) : null, said('If it went down and no entry says why, the difference counts as spending. Then you can say if it paid a card.')].filter(Boolean), 'Save balance',
+    async () => { await saveAnd(() => ({ do: 'balance', amount: rows.length ? Math.round(rows.reduce((n, r) => n + worth(r), 0) * 100) / 100 : readNumber(all.value), accounts: rows.map((r) => ({ name: r.name, currency: r.currency, amount: readNumber(r.amount) })), gone, paid: checks.filter(([, c]) => c.checked).map(([u]) => u.row), notPaid: checks.filter(([, c]) => !c.checked).map(([u]) => u.row) }), 'Bank balance updated')(); if (S.left?.length) scrollTo(0, 0); });
+}
+/** The debit accounts that the bank balance is in. */
+function bankSplit() {
+  const B = { accounts: [], known: [], loose: 0, ...S.balance }, row = (name, amount, small, note) => el('div', { class: 'row', style: 'padding:9px 0' }, el('div', { class: 'grow' }, el('div', { style: 'overflow-wrap:anywhere' }, name), note ? el('div', { class: 'soft small' }, note) : null), el('div', { class: 'right num' }, el('div', { style: 'font-weight:650' }, amount), small ? el('div', { class: 'soft small' }, small) : null));
+  if (!B.accounts.length) return B.known.length > 1 ? el('div', { class: 'soft small', style: 'margin-top:12px' }, `This is in ${B.known.map((a) => shortName(a.name)).join(', ').replace(/, ([^,]*)$/, ' and $1')}. `, el('button', { type: 'button', class: 'link', onclick: balanceDialog }, 'Say how much each one has')) : null;
+  return el('div', { style: 'margin-top:12px' }, B.accounts.map((a) => row(shortName(a.name), own(a.amount, a.currency, true), a.currency === B.currency ? null : own(a.own, B.currency, true))),
+    Math.abs(B.loose) >= .5 ? row('No account chosen', own(B.loose, B.currency, true), null, `${B.loose < 0 ? 'Paid' : 'Received'} since then. Update balance puts it in its account.`) : null);
 }
 function today() {
   const R = S.results, soon = S.upcoming.filter((u) => (u.date >= S.today || (!u.done && S.since.includes(u.row))) && u.date <= plus(S.today, 16)), points = R.cash.filter((c) => c.date >= S.today).slice(0, 91);
   const lowest = points.reduce((a, b) => (b.cash < a.cash ? b : a), points[0] ?? { cash: 0, date: S.today }), old = Math.round((Date.parse(S.today) - Date.parse(S.balance.date)) / 864e5);
   return [yearCard(), newCardsCard(), billsCard(), subsCard(), leftCard(), twinsCard(), statementsCard(), ring(), quickAdd(), weekCard(), ...moneyCards(), sendCard(),
-    card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), S.balance.since.length ? el('div', { class: 'soft small num', style: 'margin-top:4px' }, el('button', { type: 'button', class: 'link', onclick: () => sheet('In the bank', el('div', { class: 'lines' }, [['Your balance on ' + when(S.balance.date), S.balance.checked], ...S.balance.since.map((x) => [x.what, x.amount, when(x.date)]), ['In the bank now', S.balance.amount, '', true]].map(([what, x, note, sum]) => el('div', { class: `line${sum ? ' total' : ''}` }, el('span', {}, what, note ? el('div', { class: 'soft small' }, note) : null), el('b', { class: 'num' }, own(x, S.balance.currency, true))))), said('Purchases on credit cards are not here. They are in Debts until you pay the card.')) }, `${own(S.balance.checked, S.balance.currency, true)} that day, and ${times(S.balance.since.length, 'change')} since`)) : null, el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 22px' }, el('button', { class: 'plain', onclick: balanceDialog }, 'Update balance'), screensButton()),
+    card('w5', el('h2', {}, 'In the bank'), el('div', { class: 'big num' }, own(S.balance.amount, S.balance.currency, true)), el('div', { class: 'soft num' }, `${S.both ? `${other(S.balance.amount, S.balance.currency)}, checked` : 'Checked'} ${old <= 0 ? 'today' : old === 1 ? 'yesterday' : `${old} days ago`}`), S.balance.since.length ? el('div', { class: 'soft small num', style: 'margin-top:4px' }, el('button', { type: 'button', class: 'link', onclick: () => sheet('In the bank', el('div', { class: 'lines' }, [['Your balance on ' + when(S.balance.date), S.balance.checked], ...S.balance.since.map((x) => [x.what, x.amount, when(x.date)]), ['In the bank now', S.balance.amount, '', true]].map(([what, x, note, sum]) => el('div', { class: `line${sum ? ' total' : ''}` }, el('span', {}, what, note ? el('div', { class: 'soft small' }, note) : null), el('b', { class: 'num' }, own(x, S.balance.currency, true))))), said('Purchases on credit cards are not here. They are in Debts until you pay the card.')) }, `${own(S.balance.checked, S.balance.currency, true)} that day, and ${times(S.balance.since.length, 'change')} since`)) : null, bankSplit(), el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 22px' }, el('button', { class: 'plain', onclick: balanceDialog }, 'Update balance'), screensButton()),
       el('h2', { style: 'margin-bottom:4px' }, 'Coming up'), el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Tick what you paid or received.'), soon.length ? el('div', {}, soon.map((u) => payment(u))) : el('p', { class: 'soft' }, 'Nothing in the next two weeks.')),
     card('w7', el('h2', { style: 'margin-bottom:4px' }, 'Your cash, next three months'), el('p', { class: 'soft num', style: 'margin:0 0 14px' }, lowest.cash < 0 ? el('span', {}, el('b', { class: 'minus' }, `You would be ${usd(Math.abs(lowest.cash))} short on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`), ' Try a change in Plan to fix it.', S.week.covered >= .5 && S.balance.date < S.week.from ? ' What you saved since your last bank balance shows here once you update it.' : '') : `The lowest point is ${usd(lowest.cash)} on ${when(lowest.date, { month: 'long', day: 'numeric' })}.`, ' ', el('button', { type: 'button', class: 'link', onclick: () => sheet(`Your cash on ${when(lowest.date, { month: 'long', day: 'numeric' })}`, ...whyCash(R, lowest.date)()) }, 'Why this number?')),
       points.length > 1 ? lineChart(points, `Cash for the next three months. Lowest ${usd(lowest.cash)} on ${when(lowest.date)}`) : null,

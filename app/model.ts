@@ -1,7 +1,7 @@
 // What the app shows and what each button changes. The workbook is the only place where numbers are kept.
 import { createHash } from 'node:crypto';
 import { type Line, pairKey, pairs, side } from './match.ts';
-import { type Balance, type Card, cardsOf, type Left, type Notes, type Pay, type Read, readNotes, type TypedPlan } from './cards.ts';
+import { type Balance, type Card, cardsOf, type Left, type Notes, type Part, type Pay, type Read, readNotes, type TypedPlan } from './cards.ts';
 import { subscriptions, type SubEvery } from './subs.ts';
 import type { CanceledCharge } from '../src/classify.ts';
 import { LOOSE } from '../src/stores.ts';
@@ -26,7 +26,7 @@ export type Action =
   | { do: 'same' | 'different'; typed: number; line: number }
   | { do: 'unmatch'; row: number }
   | { do: 'paid'; row: number; paid: boolean; amount?: number }
-  | { do: 'balance'; amount: number; paid: number[]; notPaid: number[] }
+  | { do: 'balance'; amount: number; paid: number[]; notPaid: number[]; accounts?: Part[]; gone?: string[] }
   | { do: 'number'; name: 'fx' | 'pay' | 'living'; value: number }
   | { do: 'once'; row: number; count: boolean }
   | { do: 'owed'; debt: string; amount: number }
@@ -222,8 +222,14 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       return [done, ...(counts ? [named(book, 'cash_now', round(n(book.value('cash_now')) - sign * inCash(usd)))] : []), ...(entry ? dropEntry(book, entry) : [])];
     }
     case 'balance': {
-      const edits = [named(book, 'cash_now', amountOf(a.amount, { zero: true, negative: true })), named(book, 'cash_date', now)];
+      const list = a.accounts?.length ? partsOf(book, a.accounts) : null;
+      const told = list ? round(list.reduce((sum, x) => sum + x.own, 0)) : amountOf(a.amount, { zero: true, negative: true });
+      const edits = [named(book, 'cash_now', told), named(book, 'cash_date', now)];
       let notes = notesOf(book), row = nextEntry(book);
+      const names = new Set(list?.map((x) => x.name)), hidden = [...new Set([...(notes.split?.gone ?? []), ...(a.gone ?? []).map(String)])].filter((x) => !names.has(x)).slice(-20);
+      const { split: _, ...rest } = notes, kept = list ?? [];
+      // A total alone does not say where the money is, so the accounts are asked again.
+      notes = kept.length || hidden.length ? { ...rest, split: { date: today, currency: s(book.value('cash_now_cur')), list: kept, pays: (notes.pays ?? []).filter((p) => p.date === today).map((p) => p.id), gone: hidden } } : rest;
       for (const item of sinceBalance(book, now)) {
         if (a.paid.includes(item.row)) {
           edits.push({ sheet: 'Calendar', cell: `H${item.row}`, value: 'Yes' });
@@ -232,7 +238,7 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       }
       // What left the bank and nothing explains is spending: paid or transferred.
       const marked = sinceBalance(book, now).filter((x) => a.paid.includes(x.row)).reduce((sum, x) => sum + (x.kind === 'Income' ? 1 : -1) * inCash(x.usd), 0);
-      const gone = round(n(book.value('cash_now')) + bankNow(book).change + marked - a.amount), currency = s(book.value('cash_now_cur')) as Currency;
+      const gone = round(n(book.value('cash_now')) + bankNow(book).change + marked - told), currency = s(book.value('cash_now_cur')) as Currency;
       if (gone >= (currency === 'MXN' ? 10 : 1)) {
         const from = toDate(n(book.value('cash_date'))), open = (notes.left ?? []).find((g) => g.to === today && g.ask), old = open && leftRow(book, open);
         const amount = round(gone + (old ? n(book.get(ENTRIES, `F${old}`)) : 0)), gap: Left = { id: old ? open!.id : `Balance ${today} ${row}`, from: old ? open!.from : from, to: today, amount, known: 0, ask: true };
@@ -570,6 +576,36 @@ const bankEntry = (notes: Notes) => {
 /** The purchases of the day of a balance that it already has, because they were typed before it. */
 const inBalance = (book: Workbook, notes: Notes, base: number): number => entryRows(book).map((r) => cardEntry(book, r)).filter((e) => e.day === base && e.typed && bankEntry(notes)(e)).length;
 
+/** The accounts the person gave for the balance, checked. */
+function partsOf(book: Workbook, parts: Part[]) {
+  if (!Array.isArray(parts) || parts.length > 20) throw new Problem('That is too many accounts.');
+  const fx = n(book.value('fx')), peso = book.value('cash_now_cur') === 'MXN', seen = new Set<string>(), before = notesOf(book).split?.list ?? [];
+  return parts.map((p) => {
+    const name = String(p.name ?? '').trim().slice(0, 60), currency: Currency = p.currency === 'MXN' ? 'MXN' : 'USD';
+    if (!name) throw new Problem('Type the name of each account.');
+    if (seen.has(name)) throw new Problem(`${name} is there twice. Keep one.`);
+    seen.add(name);
+    const amount = amountOf(p.amount, { zero: true, negative: true });
+    const key = p.key ? String(p.key).slice(0, 40) : before.find((x) => x.name === name)?.key;
+    return { name, currency, amount, ...(key ? { key } : {}), own: round((currency === 'MXN') === peso ? amount : peso ? amount * fx : amount / fx) };
+  });
+}
+/** What each account has now. `loose` is what moved since then without an account, and `known` are the accounts to ask about. */
+function bankParts(book: Workbook, bank: ReturnType<typeof bankNow>) {
+  const notes = notesOf(book), split = notes.split, base = s(book.value('cash_now_cur')), fx = n(book.value('fx')), inBank = bankEntry(notes), last = new Map<string, Currency>();
+  for (const r of entryRows(book)) { const e = cardEntry(book, r); if (inBank(e)) last.set(e.account, e.currency === 'MXN' ? 'MXN' : 'USD'); }
+  const valid = !!split?.list.length && toSerial(split.date) === n(book.value('cash_date')) && split.currency === base, gone = new Set(split?.gone);
+  const known = [...new Map<string, Currency>([...(split?.list ?? []).map((x): [string, Currency] => [x.name, x.currency]), ...[...last].filter(([name]) => !gone.has(name) && !/\bcredit(o)?\b|\btarjeta\b/i.test(name)).sort(([x], [y]) => y.localeCompare(x))])].map(([name, currency]) => ({ name, currency, key: split?.list.find((x) => x.name === name)?.key }));
+  if (!valid) return { accounts: [], loose: 0, known };
+  const total = round(n(book.value('cash_now')) + bank.change), only = split!.list.length === 1;
+  const accounts = split!.list.map((x) => {
+    const mine = bank.moved.filter((y) => y.account === x.name), own = only ? total : round(x.own + mine.reduce((sum, y) => sum + y.own, 0));
+    const as = (y: { own: number }) => (x.currency === base ? y.own : base === 'MXN' ? y.own / fx : y.own * fx);
+    return { name: x.name, currency: x.currency, own, amount: round(x.amount + (only ? as({ own: own - x.own }) : mine.reduce((sum, y) => sum + (y.currency === x.currency ? y.amount : as(y)), 0))) };
+  });
+  return { accounts, loose: round(total - accounts.reduce((sum, x) => sum + x.own, 0)), known };
+}
+
 /** The money in the bank now: the last balance, with what the accounts paid and received since. */
 function bankNow(book: Workbook) {
   const notes = notesOf(book), fx = n(book.value('fx')), peso = book.value('cash_now_cur') === 'MXN', base = n(book.value('cash_date')), same = notes.bank && toSerial(notes.bank.date) === base ? notes.bank.same : Infinity, inBank = bankEntry(notes);
@@ -579,18 +615,21 @@ function bankNow(book: Workbook) {
   const marked = calendar(book).filter((x) => x.done && x.serial >= base && !written.get(mark(x)) && !pays.some((p) => p.plan === mark(x)));
   // Pay took its amount from the balance too. Its entry has its id until a statement line takes its place.
   const lost = pays.filter((p) => toSerial(p.date) >= base && !written.has(p.id));
+  // Which account each change was in. A payment of the plan has none until a statement line shows it.
+  const moved = pays.filter((p) => p.base === toDate(base) && !notes.split?.pays.includes(p.id)).map((p) => ({ id: p.id, account: written.get(p.id) ?? '', own: -p.bank, amount: p.bank ? -p.amount : 0, currency: p.currency }));
   const since = all.filter((e) => e.day > base || today.includes(e)).flatMap((e) => {
     const way = throughBank(e), out = way > 0;
     if (!way || pays.some((p) => p.id === e.from)) return [];
     const j = lost.findIndex((p) => out && Math.abs(toSerial(p.date) - e.day) <= 5 && Math.abs(p.amount - e.amount) < 0.01 && p.currency === e.currency);
-    if (j >= 0) { lost.splice(j, 1); return []; }
+    if (j >= 0) { const p = lost.splice(j, 1)[0]!, at = moved.find((x) => x.id === p.id); if (at) at.account = e.account; return []; }
     const i = marked.findIndex((x) => (x.kind === 'Income') === !out && Math.abs(x.serial - e.day) <= 5 && Math.abs(x.amount - e.amount) <= x.amount * 0.01 && x.currency === e.currency);
-    if (i >= 0) { marked.splice(i, 1); return []; }
-    const own = peso ? (e.currency === 'MXN' ? e.amount : e.amount * fx) : e.usd;
+    const own = peso ? (e.currency === 'MXN' ? e.amount : e.amount * fx) : e.usd, by = { id: '', account: e.account, own: round(out ? -own : own), amount: out ? -e.amount : e.amount, currency: e.currency };
+    if (i >= 0) { marked.splice(i, 1); if (e.day > base) moved.push(by); return []; }
+    moved.push(by);
     return [{ what: e.what, date: toDate(e.day), amount: round(out ? -own : own) }];
   });
   const change = round(since.reduce((sum, x) => sum + x.amount, 0));
-  return { change, usd: peso ? change / fx : change, since };
+  return { change, usd: peso ? change / fx : change, since, moved };
 }
 
 /** Decides again what to pay on every card, from this month on, with the numbers the workbook has now. */
@@ -798,7 +837,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   return {
     today, year, payTimes: PAY[aboutOf(book).every].perMonth * 12, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: base + over.carry, base, spent: spent(counts, monday + 7), counts: toDate(counts), days: monday + 7 - counts, start: toDate(weeks.start), ...over },
     fx: n(book.value('fx')), pay: n(book.value('pay')), living: n(book.value('living')), livingCurrency: s(book.value('living_cur')), payCurrency: s(book.value('pay_cur')),
-    balance: { amount: round(n(book.value('cash_now')) + bank.change), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')), checked: n(book.value('cash_now')), since: bank.since, usd: found.start + bank.usd },
+    balance: { amount: round(n(book.value('cash_now')) + bank.change), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')), checked: n(book.value('cash_now')), since: bank.since, usd: found.start + bank.usd, ...bankParts(book, bank) },
     results: { ...found, worth: found.worth + bank.usd + newer.usd }, future: futureOf(book), subs: subscriptions(entries, notesOf(book).subs ?? {}, canceled, today), once: onceRows(book), upcoming: oneByOne(items), since: sinceBalance(book, now).map((x) => x.row),
     debts: debtsOf(book).map((d) => ({
       name: d.name, kind: d.kind, currency: d.currency, start: n(book.get('Debts', `D${d.row}`)), rate: n(book.get('Debts', `E${d.row}`)), owed: n(book.get('Debts', `F${d.row}`)), usd: n(book.get('Debts', `G${d.row}`)),

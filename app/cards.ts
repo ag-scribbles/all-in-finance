@@ -17,7 +17,11 @@ export type Left = { id: string; from: string; to: string; amount: number; known
 /** A payment made with Pay. `bank` is what it took from the bank balance and `base` the date of that balance. `plan` is the calendar line it
  *  was, `part` the installment, and `back` the cells it changed: sheet, cell, before, after. */
 export type Pay = { id: string; debt: string; date: string; amount: number; currency: string; bank: number; base: string; plan?: string; part?: string; before?: string; gone?: true; owed?: number; left?: { id: string; amount: number }; back: [string, string, string | number | null, string | number | null][] };
-export type Notes = { market?: Record<string, Holding>; pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
+/** How the bank balance is divided. `own` is the same amount in the currency of the balance, and `pays` are the payments that were in it already.
+ *  `key` is how a screenshot names an account. `gone` are accounts the person does not want to see. */
+export type Part = { name: string; currency: 'USD' | 'MXN'; amount: number; key?: string };
+export type Split = { date: string; currency: string; list: (Part & { own: number })[]; pays: string[]; gone: string[] };
+export type Notes = { split?: Split; market?: Record<string, Holding>; pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
 
 type Debt = { name: string; kind: string; currency: string; owed: number; rate: number };
 type Move = { debt: string; date: string; amount: number };
