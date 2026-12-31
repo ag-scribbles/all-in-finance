@@ -1,13 +1,14 @@
 import type { Account, Installment, Loan, Obligation, ParsedFile, RawRow } from './types.ts';
 import type { Line } from './parse-pdf.ts';
 import { dateAtStart, iso, monthsLater, normalize, parseAmount, round2 } from './text.ts';
+import { readNu } from './nu.ts';
 import { yearlyRate } from './rate.ts';
 
 /** One account's part of a statement. A Chase PDF can hold checking and savings together. */
 export interface Statement { account: Account; parsed: ParsedFile }
 
-const LAST = (n: string) => n.replace(/\D/g, '').slice(-4);
-const mxAccount = (name: string, type: Account['type']): Account => ({ name, country: 'MX', currency: 'MXN', type, dateOrder: 'dmy' });
+export const LAST = (n: string) => n.replace(/\D/g, '').slice(-4);
+export const mxAccount = (name: string, type: Account['type']): Account => ({ name, country: 'MX', currency: 'MXN', type, dateOrder: 'dmy' });
 const usAccount = (name: string, type: Account['type']): Account => ({ name, country: 'US', currency: 'USD', type, dateOrder: 'mdy' });
 
 /** The amount whose right edge sits in a column, or null. Words keep their position, so columns never get mixed up. */
@@ -35,18 +36,18 @@ function datesOn(lines: Line[], pattern: RegExp, account: Account): string[] {
 }
 
 /** Adds the year to a date that has none, using the end of the statement period. */
-function withYear(month: number, day: number, end: string): string {
+export function withYear(month: number, day: number, end: string): string {
   const year = Number(end.slice(0, 4));
   const date = iso(year, month, day);
   return date > end && month > Number(end.slice(5, 7)) ? iso(year - 1, month, day) : date;
 }
 
-function result(rows: RawRow[], from: string, through: string, openingBalance: number | undefined, closingBalance: number | undefined, obligation?: Obligation, warnings: string[] = []): ParsedFile {
+export function result(rows: RawRow[], from: string, through: string, openingBalance: number | undefined, closingBalance: number | undefined, obligation?: Obligation, warnings: string[] = []): ParsedFile {
   return { rows, signIsReliable: true, from, through, openingBalance, closingBalance, obligation, warnings };
 }
 
 /** Statements list the installments already billed, so the next part comes a month after the last one. */
-function nextPart(last: string, through: string): string {
+export function nextPart(last: string, through: string): string {
   let next = monthsLater(last, 1);
   for (let n = 2; next <= through; n++) next = monthsLater(last, n);
   return next;
@@ -387,5 +388,5 @@ export function readKnownBank(lines: Line[], owner?: string): Statement[] | null
   if (/BBVA/.test(text) && /Detalle de Movimientos Realizados/.test(text)) return bbvaChecking(lines);
   if (/Banco Nacional de M/.test(text) && /Estado de Cuenta Mensual/.test(text)) return mexicanCard(lines, 'Banamex');
   if (/HIPOTECARIO INFONAVIT/.test(text) && plain.includes('saldo de capital')) return infonavit(lines);
-  return null;
+  return readNu(lines);
 }

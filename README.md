@@ -41,7 +41,7 @@ To share the app, copy this folder **without** `My finances`. To start again, mo
 
 ## Which statements it reads
 
-- Recognized by themselves (PDF): Chase, Banamex, BBVA Mexico, American Express Mexico, Infonavit.
+- Recognized by themselves (PDF): Chase, Banamex, BBVA Mexico, American Express Mexico, Nu Mexico (account and credit card), Infonavit. The Nu account counts its "Cajitas" as part of the account, so moving money in or out of one is not income or spending.
 - Any other bank: the app asks once whose the file is, and remembers. OFX, QFX and CSV downloads are the most reliable. PDFs of other banks are read by their layout, and the app compares the result with the balances printed on the statement when it finds them.
 - Scanned PDFs and PDFs with a password cannot be read. The app says so and does not keep them.
 
