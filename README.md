@@ -19,7 +19,7 @@ The phone and the computer do not update each other. To move from one to the oth
 
 1. Install [Node.js](https://nodejs.org/en/download) 22.18 or newer (on a Mac with Homebrew: `brew install node`).
 2. Double-click `All-in finance.command` on a Mac, or `All-in finance.bat` on Windows. The first time it downloads its parts, so it needs internet. If a Mac says it cannot check the file, right-click it and pick Open.
-3. Follow the three steps on the screen: about you, your statements, check your plan. The last one has five short parts. What your statements do not say, such as the interest of a loan or the money you have today, is left empty for you to type.
+3. Follow the three steps on the screen: about you, your statements, check your plan. The last one has five short parts. What your statements do not say, such as the interest of a loan or the money you have today, is left empty for you to type. The interest of a card comes from its statement, also when the bank prints it as a picture. If no statement says it, "I do not know it" fills in an average for the country, marked as an estimate (United States 22.4%, Federal Reserve, August 2026; Mexico 51%, Banco de México, February 2026).
 
 From a terminal: `npm ci`, then `npm start`. To see it with a made-up person first: `npm run demo` (or `npm run demo -- --who mx`, `--who both`).
 

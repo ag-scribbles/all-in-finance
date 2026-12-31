@@ -4,6 +4,8 @@ import type { Account, Installment, Loan, Obligation, ParsedFile, RawRow } from 
 import type { AccountFolders } from './config.ts';
 import { parseCsv, parseOfx, parseTable } from './parse-table.ts';
 import { type Line, parseStatementLines, readLines } from './parse-pdf.ts';
+import { drawnText } from './pictures.ts';
+import { yearlyRate } from './rate.ts';
 import { readKnownBank } from './banks.ts';
 import { normalize, round2 } from './text.ts';
 
@@ -85,6 +87,8 @@ export interface Imported {
   through: string | null;
   /** From the newest statement. */
   obligation?: Obligation;
+  /** The yearly interest of a card, from the newest statement that says it. */
+  annualRate?: number;
   plans?: Installment[];
   /** The balance on the newest statement, and the days that all of them cover. */
   closing?: number;
@@ -121,6 +125,14 @@ async function linesOf(path: string): Promise<Line[]> {
 }
 
 /** Reads every file. PDFs from known banks name their own account. Other files belong to the folder they are in. */
+const rateOf = (parsed: ParsedFile[]): number | undefined => parsed.toSorted((a, b) => (b.through ?? '').localeCompare(a.through ?? '')).map((p) => p.annualRate ?? p.obligation?.annualRate).find((r) => r !== undefined);
+const drawn = new Map<string, number | undefined>();
+async function drawnRate(path: string): Promise<number | undefined> {
+  const data = readFileSync(path), key = `${path} ${data.length}`;
+  if (!drawn.has(key)) drawn.set(key, await drawnText(new Uint8Array(data)).then(yearlyRate, (e) => { console.error('The interest of a statement could not be read from its picture.', (e as Error).message); return undefined; }));
+  return drawn.get(key);
+}
+
 export async function importAll(statementsDir: string, folders: AccountFolders[], loose: string[], names: Record<string, string> = {}, owner?: string): Promise<{ accounts: Imported[]; loans: Loan[]; files: FileReport[] }> {
   const sources: Source[] = [
     ...loose.map((path) => ({ path })),
@@ -130,7 +142,9 @@ export async function importAll(statementsDir: string, folders: AccountFolders[]
   const files: FileReport[] = [];
   const byAccount = new Map<string, { account: Account; perFile: ImportedRow[][]; parsed: ParsedFile[] }>();
   const loans = new Map<string, Loan>();
+  const at = new Map<ParsedFile, string>();
   const add = (account: Account, parsed: ParsedFile, file: string) => {
+    at.set(parsed, file);
     const report: FileReport = { account: account.name, file, rows: parsed.rows.length, balance: 'not shown', notes: [] };
     files.push(report);
     if (parsed.loan) {
@@ -178,8 +192,14 @@ export async function importAll(statementsDir: string, folders: AccountFolders[]
     const rows = mergeFiles(perFile);
     const newest = parsed.toSorted((a, b) => (a.through ?? '').localeCompare(b.through ?? '')).at(-1);
     const starts = parsed.map((p) => p.from).filter((d) => d !== undefined).sort();
-    return { account, rows, from: starts[0] ?? null, through: newest?.through ?? rows.at(-1)?.date ?? null, obligation: newest?.obligation, plans: newest?.plans, closing: newest?.closingBalance, days: daysCovered(parsed), paysInFull: newest ? paidInFull(newest) : undefined };
+    return { account, rows, from: starts[0] ?? null, through: newest?.through ?? rows.at(-1)?.date ?? null, obligation: newest?.obligation, annualRate: rateOf(parsed), plans: newest?.plans, closing: newest?.closingBalance, days: daysCovered(parsed), paysInFull: newest ? paidInFull(newest) : undefined };
   }).sort((a, b) => a.account.name.localeCompare(b.account.name));
+  // Some banks draw the interest as a picture. It is read from the newest statement of each card that did not say it as text.
+  for (const a of accounts) if (a.account.type === 'credit' && a.annualRate === undefined) {
+    const file = byAccount.get(a.account.name)!.parsed.toSorted((x, y) => (y.through ?? '').localeCompare(x.through ?? '')).map((p) => at.get(p)!).find((f) => /\.pdf$/i.test(f));
+    if (file) a.annualRate = await drawnRate(join(statementsDir, file));
+  }
+  for (const a of accounts) if (a.obligation && a.annualRate) a.obligation = { ...a.obligation, annualRate: a.annualRate };
   return { accounts, loans: [...loans.values()], files };
 }
 

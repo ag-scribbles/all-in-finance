@@ -96,7 +96,7 @@ export function draftOf({ summary, accounts, loans }: Reading, settings: Setting
   // ---------- debts
   const debts: Draft['debts'] = accounts.filter((a) => a.account.type === 'credit' && !loans.some((l) => l.name === a.account.name)).map((a: Imported) => {
     const o = a.obligation, short = a.account.name.replace(/^(US|MX) - /, ''), owed = o?.owed ?? (a.closing !== undefined ? Math.max(0, a.closing) : null);
-    return { name: unique(short), kind: 'card' as const, currency: a.account.currency, owed: owed === null ? null : cents(owed), rate: o?.annualRate ?? null, payment: cents(o?.minimum ?? 0), fee: 0, day: o?.due ? dayOf(o.due) : null, full: a.paysInFull ?? false, account: a.account.name, ...(a.through ? { closes: dayOf(a.through) } : {}) } as Draft['debts'][number];
+    return { name: unique(short), kind: 'card' as const, currency: a.account.currency, owed: owed === null ? null : cents(owed), rate: a.annualRate ?? o?.annualRate ?? null, payment: cents(o?.minimum ?? 0), fee: 0, day: o?.due ? dayOf(o.due) : null, full: a.paysInFull ?? false, account: a.account.name, ...(a.through ? { closes: dayOf(a.through) } : {}) } as Draft['debts'][number];
   });
   for (const l of loans) debts.push({ name: unique(l.name.replace(/^(US|MX) - /, '')), kind: 'loan', currency: l.currency, owed: l.owed, rate: l.annualRate, payment: l.monthlyPayment, fee: cents(l.payments.at(-1)?.fees ?? 0), day: null, full: false, account: l.name });
   for (const g of groups(spending.filter((t) => LOAN_CATEGORIES.includes(t.category) && t.amount < 0))) {

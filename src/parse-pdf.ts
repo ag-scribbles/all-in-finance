@@ -1,5 +1,6 @@
 import type { Account, Obligation, ParsedFile, RawRow } from './types.ts';
 import { addDays, dateAtStart, iso, normalize, parseAmount } from './text.ts';
+import { yearlyRate } from './rate.ts';
 
 /** pdf.js warns that it cannot draw pages without an extra package. Only the text is needed, so that is hidden. */
 async function loadPdfJs() {
@@ -187,7 +188,7 @@ export function parseStatementLines(lines: Line[], account: Account): ParsedFile
   if (noYear) warnings.push(`${noYear} line${noYear === 1 ? '' : 's'} skipped because the statement shows no year`);
   if (unsigned && account.type === 'bank') warnings.push(`${unsigned} amount${unsigned === 1 ? '' : 's'} had no sign, so money in and money out may be swapped`);
   const period = statementPeriod(lines, account);
-  return { rows, signIsReliable: account.type === 'bank' || labelled >= rows.length, openingBalance, closingBalance, warnings, ...period, ...(account.type === 'credit' ? { obligation: askedFor(lines, account, closingBalance) } : {}) };
+  return { rows, signIsReliable: account.type === 'bank' || labelled >= rows.length, openingBalance, closingBalance, warnings, ...period, ...(account.type === 'credit' ? { obligation: askedFor(lines, account, closingBalance), annualRate: yearlyRate(lines.map((l) => l.text)) } : {}) };
 }
 
 /** Every full date in a text. */
@@ -228,8 +229,7 @@ function askedFor(lines: Line[], account: Account, closing: number | undefined):
   const full = closing ?? find(/new balance|pago para no generar intereses/, money);
   if (full === null || full === undefined) return undefined;
   const due = find(/payment due date|due date|fecha limite de pago/, date), minimum = find(/minimum (payment|amount)|pago minimo/, money);
-  const rate = lines.map((l) => (/purchase|compras|annual percentage rate|tasa/.test(normalize(l.text)) ? /(\d{1,3}\.\d{1,2}) ?%/.exec(l.text)?.[1] : undefined)).find(Boolean);
-  return { ...(due ? { due } : {}), full: Math.max(0, full), minimum: Math.max(0, minimum ?? 0), owed: Math.max(0, full), ...(rate ? { annualRate: Number(rate) } : {}) };
+  return { ...(due ? { due } : {}), full: Math.max(0, full), minimum: Math.max(0, minimum ?? 0), owed: Math.max(0, full) };
 }
 
 export async function readLines(data: Uint8Array): Promise<Line[]> {

@@ -75,6 +75,8 @@ export interface ParsedFile {
   from?: string;
   through?: string;
   obligation?: Obligation;
+  /** The yearly interest of a card, also when nothing is owed. */
+  annualRate?: number;
   /** Installments of a card that still have parts to bill. */
   plans?: Installment[];
   loan?: Loan;

@@ -1,6 +1,7 @@
 import type { Account, Installment, Loan, Obligation, ParsedFile, RawRow } from './types.ts';
 import type { Line } from './parse-pdf.ts';
 import { dateAtStart, iso, monthsLater, normalize, parseAmount, round2 } from './text.ts';
+import { yearlyRate } from './rate.ts';
 
 /** One account's part of a statement. A Chase PDF can hold checking and savings together. */
 export interface Statement { account: Account; parsed: ParsedFile }
@@ -135,7 +136,7 @@ function chaseCard(lines: Line[]): Statement[] {
   const obligation = d && closing && closing > 0
     ? { due: iso(d.year!, d.month, d.day), full: closing, minimum: lastAmount(find(/Minimum Payment Due:? /)) ?? closing, owed: closing, annualRate: Number(text.match(/^ ?Purchases (\d+\.\d+)%/m)?.[1]) || undefined }
     : undefined;
-  return [{ account, parsed: result(rows, from, through, lastAmount(find(/^Previous Balance/)) ?? undefined, closing, obligation) }];
+  return [{ account, parsed: { ...result(rows, from, through, lastAmount(find(/^Previous Balance/)) ?? undefined, closing, obligation), annualRate: yearlyRate(lines.map((l) => l.text)) } }];
 }
 
 function amexMexico(lines: Line[], owner = ''): Statement[] {
@@ -213,7 +214,8 @@ function amexMexico(lines: Line[], owner = ''): Statement[] {
     due: iso(d.year!, d.month, d.day), full: sums[3]!, minimum: (isCharge ? sums[5] : parseAmount(text.match(/Pago m[ií]nimo m[aá]s meses sin intereses: \$([\d,.]+\d)/)?.[1] ?? '')) ?? sums[3]!,
     owed: round2(sums[3]! + later), annualRate: isCharge ? undefined : Number(text.match(/Tasa de Inter[eé]s Anual.*?(\d+\.\d+)%/)?.[1]) || undefined,
   } : undefined;
-  return [{ account, parsed: { ...result(rows, from, through, sums[0], sums[3], obligation), plans: amexPlans(lines, rows, through) } }];
+  // A charge card has no yearly interest: it is paid in full, and its payment plans have their own fee.
+  return [{ account, parsed: { ...result(rows, from, through, sums[0], sums[3], obligation), annualRate: isCharge ? 0 : yearlyRate(lines.map((l) => l.text)), plans: amexPlans(lines, rows, through) } }];
 }
 
 function banamexChecking(lines: Line[]): Statement[] {
@@ -318,7 +320,7 @@ function mexicanCard(lines: Line[], bank: 'Banamex' | 'BBVA'): Statement[] {
   const due = datesOn(lines, /fecha limite de pago:/, account)[0]; // a picture on Banamex cards
   const annualRate = Number(text.match(/(\d+\.\d+)% Sin IVA (\d+\.\d+)%/)?.[2]) || undefined;
   const obligation: Obligation | undefined = closing + later > 0 ? { due, full: closing, minimum, owed: round2(closing + later), annualRate } : undefined;
-  return [{ account, parsed: { ...result(rows, from, through, opening, closing, obligation, warnings), plans: bank === 'Banamex' ? banamexPlans(lines, through) : [] } }];
+  return [{ account, parsed: { ...result(rows, from, through, opening, closing, obligation, warnings), annualRate: yearlyRate(lines.map((l) => l.text)), plans: bank === 'Banamex' ? banamexPlans(lines, through) : [] } }];
 }
 
 function bbvaChecking(lines: Line[]): Statement[] {
