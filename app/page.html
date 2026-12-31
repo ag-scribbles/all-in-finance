@@ -47,6 +47,7 @@ label{display:block;font-size:14px;color:var(--soft)}label input,label select{ma
 .small-gauge{width:104px;margin:0;flex:none}.small-gauge b{font-size:16px}.small-gauge span{font-size:12px}.gauged{display:flex;gap:16px;align-items:center;margin-top:10px}.gauged>div:last-child{flex:1;min-width:0}
 @media(prefers-color-scheme:dark){.gauge{--stop:#e5604f;--half:#cf9c1c;--go:#1fa06d}.gauge .soft{stroke-opacity:.26}}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}.delta{display:inline-block;font-size:14px;font-weight:650;margin-top:4px}
+.found{font:inherit;cursor:pointer;border:0;display:flex;gap:14px;align-items:flex-start;width:100%;padding:14px 0;border-top:1px solid var(--line);text-align:left;color:var(--ink);background:none;border-radius:0;font-weight:400}.found .grow,.found .right{display:grid;gap:3px}.found .grow{flex:1;min-width:0}.found .right{flex:none;max-width:48%;justify-items:end;text-align:right}.found .look{color:var(--ink);background:var(--bad-bg);border-radius:8px;padding:6px 9px;margin-top:3px}.owing{display:grid;gap:5px;padding:0 0 14px;margin-top:-6px}
 .heat{position:relative;height:300px;border-radius:14px;overflow:hidden}.heat button{position:absolute;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;border:1px solid var(--card);border-radius:4px;color:#fff;line-height:1.15;overflow:hidden;text-align:center;min-height:0;cursor:pointer}.heat button:hover{filter:brightness(1.12)}.heat button:focus-visible{outline:3px solid var(--ink);outline-offset:-4px}.heat button span{font-size:max(10px,.62em);font-weight:600}.heat button small{font-size:11.5px;max-width:92%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.9;margin-top:3px}.heat [hidden]{display:none}.heatkey{display:flex;align-items:center;justify-content:center;gap:3px;margin:10px 0 4px;font-size:12px;color:var(--soft)}.heatkey i{width:26px;height:10px;border-radius:3px}.heatkey span{margin:0 5px}@media(min-width:700px){.heat{height:380px}}
 input.money{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24'%3E%3Ctext x='8' y='18' text-anchor='middle' font-family='-apple-system,system-ui,sans-serif' font-size='17' font-weight='600' fill='%23808a85'%3E$%3C/text%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:11px 50%!important;padding-left:30px}input.percent{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24'%3E%3Ctext x='8' y='18' text-anchor='middle' font-family='-apple-system,system-ui,sans-serif' font-size='17' font-weight='600' fill='%23808a85'%3E%25%3C/text%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 12px top 50%!important;padding-right:34px}
 input[type=range]{-webkit-appearance:none;appearance:none;height:8px;padding:0;border:0;border-radius:99px;margin:14px 0 6px;background:var(--fill)}input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--accent);border:4px solid var(--card);box-shadow:0 1px 5px #0004;cursor:grab}input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);border:4px solid var(--card);cursor:grab}
@@ -1391,22 +1392,68 @@ function yourStatements() {
   list.append(...S.filed.map((f) => el('div', { class: 'row', style: 'padding:9px 0' }, el('span', { class: 'plus', 'aria-hidden': 'true', style: 'font-weight:700;width:20px;text-align:center' }, '✓'), el('div', { class: 'grow' }, el('div', { style: 'font-weight:600;overflow-wrap:anywhere' }, f.name), said(`In ${folderName(f.folder)}`)))));
   const use = async (files) => { if (uploading) return; next.disabled = true; await uploadAll(files, list); S = await ask('state'); next.disabled = false; tell(); };
   const tell = () => { status.textContent = S.filed.length ? `${times(S.filed.length, 'file')} ready.` : 'You can also go on without files and type the numbers.'; next.textContent = S.filed.length ? 'Build my plan' : 'Go on without files'; };
-  const build = () => { next.disabled = true; status.textContent = 'Reading your statements…'; act(async () => { const r = await ask('draft'); W.draft = r.draft; W.problems = r.problems; W.read = new Map(r.draft.debts.map((d) => [d.account, d.rate])); go(2); }).then(() => { next.disabled = false; tell(); }); };
+  const build = () => { next.disabled = true; status.textContent = 'Reading your statements…'; act(async () => { const r = await ask('draft'); W.draft = r.draft; W.problems = r.problems; W.view = null; W.part = 0; W.read = new Map(r.draft.debts.map((d) => [d.account, d.rate])); go(2); }).then(() => { next.disabled = false; tell(); }); };
   tell();
   return [card('w8', el('h2', { style: 'margin-bottom:4px' }, 'Upload your statements'), el('p', { class: 'soft', style: 'margin:0 0 18px' }, 'Bank accounts and credit cards. The last three months of each one give the best plan, and one month is enough to start.'), dropBox(use, 'pdfs', 'You do not have to sort them. Each one goes to the folder of its month.'), list, el('div', { style: 'display:flex;gap:16px;align-items:center;margin-top:20px;flex-wrap:wrap' }, next, el('button', { class: 'plain', onclick: () => go(0) }, 'Back'), status)),
     card('w4', el('h2', {}, 'Where to find them'), el('p', { class: 'soft small' }, 'In your bank’s website, look for Statements or Documents. Download the PDF of each month.'), el('p', { class: 'soft small' }, 'If the app cannot read a PDF, look for Download or Export activity in the same place, and choose CSV, OFX or QFX (Quicken).'), el('p', { class: 'soft small', style: 'margin-bottom:0' }, 'PDFs of Chase, Banamex, BBVA Mexico, American Express Mexico and Infonavit are recognized by themselves. For any other bank, the app asks once whose it is.'))];
 }
-function checkPlan() {
+/** What the statements say, in a few lines, and then only what they do not say. Without statements, the five parts below. */
+function checkPlan() { return W.draft.accounts.length ? shortCheck() : allParts(); }
+function shortCheck() {
+  const form = planForm(W.draft, W.draft.notes, { first: true }), p = W.draft, view = W.view ?? 'sum', [pay, incomes, living, bills, owed, bank, assets, once, retire] = form.sections;
+  /** Leaves a screen. The next one starts from what was typed. */
+  const to = (v) => { W.draft = form.value(); W.view = v; draw(); scrollTo(0, 0); }, buttons = (...x) => card('', el('div', { style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, ...x));
+  const parts = { pay: ['Your paycheck', [pay]], incomes: ['Other income', [incomes]], living: ['Living costs', [living]], bills: ['Rent and bills', [bills]], debts: ['Cards and loans', [owed]], more: ['Anything else', [assets, once, retire]] };
+  if (parts[view]) return [...parts[view][1], buttons(el('button', { class: 'main', onclick: () => { if (!form.check(parts[view][1], true)) to('sum'); } }, 'Done'))];
+
+  const money = (o) => own(o.amount, o.currency, o.amount % 1 !== 0), inMain = (x, c) => (c === p.main ? x : p.main === 'MXN' ? x * p.rate : x / p.rate), sum = (list, k = 'amount') => own(Math.round(list.reduce((n, o) => n + inMain(o[k] ?? 0, o.currency), 0)), p.main), names = (list) => list.length > 4 ? `${list.slice(0, 3).map((o) => o.name).join(', ')} and ${list.length - 3} more` : list.map((o) => o.name).join(', ');
+  // ---------- the questions: the boxes that are still empty, taken out of the form
+  const gaps = (x) => [...x.querySelectorAll('input')].filter((i) => i.check?.()).map((i) => i.closest('.unit') ?? i.closest('label')), asks = [];
+  const pays = gaps(pay).length > 0, lives = gaps(living), lends = [...owed.querySelectorAll('fieldset')].map((f, i) => [p.debts[i], gaps(f)]).filter(([, g]) => g.length), count = (pays ? 1 : 0) + lives.length + lends.reduce((n, [, g]) => n + g.length, 0) + 1;
+  if (view === 'ask') {
+    const cash = [...bank.querySelectorAll('label')][0], last = bank.querySelector('button.link');
+    asks.push(card('', el('h2', { style: 'margin-bottom:4px' }, 'How much is in the bank today?'), said(p.notes.cash), last, el('div', { style: 'margin-top:14px' }, el('div', { class: 'fields' }, cash))));
+    if (pays) asks.push(pay);
+    if (lives.length) asks.push(living);
+    for (const [d, g] of lends) asks.push(card('', el('h2', { style: 'margin-bottom:4px' }, d.name), said(d.kind === 'loan' ? 'Your statements show the payment, but not the loan. The lender’s app has the rest.' : 'Its statement does not say this. Your bank’s app shows it.'), el('div', { style: 'margin-top:14px' }, el('div', { class: 'fields' }, g))));
+    const note = el('div', { class: 'note', role: 'alert', hidden: true, style: 'margin-bottom:14px' }), make = el('button', { class: 'main', onclick: async () => {
+      note.hidden = true;
+      if (form.check(asks)) return;
+      const off = Object.entries(parts).find(([, [, list]]) => form.check(list));
+      if (off) { to(off[0]); toast('One more box needs a look'); return; }
+      make.disabled = true;
+      try { await inTurn(() => makePlan(form)); } catch (e) { note.textContent = e.message; note.hidden = false; } finally { make.disabled = false; }
+    } }, 'Make my plan');
+    return [card('', el('h2', { style: 'margin-bottom:4px' }, asks.length === 1 ? 'Last question' : 'Only this is missing'), el('p', { class: 'soft', style: 'margin:0' }, asks.length === 1 ? 'Everything else came from your statements.' : 'Your statements do not say it. Everything else is ready.')), ...asks, card('', note, el('div', { style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, make, el('button', { class: 'plain', onclick: () => to('sum') }, 'Back'), said('You can change every number later.')))];
+  }
+  // ---------- the summary
+  const line = (key, title, value, about, look) => el('button', { type: 'button', class: 'found', onclick: () => to(key), 'aria-label': `${title}: ${value}. Change` }, el('span', { class: 'grow' }, el('b', {}, title), about ? el('span', { class: 'soft small' }, about) : null, look ? el('span', { class: 'small look' }, look) : null), el('span', { class: 'num right' }, el('b', {}, value), el('span', { class: 'small', style: 'color:var(--accent);font-weight:600' }, key === 'more' ? 'Add' : 'Change')));
+  const about = (d) => `${d.name}: ${[d.owed == null ? 'balance missing' : own(d.owed, d.currency, d.owed % 1 !== 0), d.kind === 'card' && d.full ? 'paid in full every month' : d.rate == null ? 'interest missing' : `${d.rate}% interest`].join(', ')}`, every = EVERY.find(([k]) => k === p.pay.every)[1].toLowerCase(), unsure = / Check how often.*$/.exec(p.notes.pay)?.[0].trim();
+  return [
+    W.problems?.length ? card('', el('h2', {}, 'Some files need a look'), W.problems.map((x) => el('div', { class: 'note small', style: 'margin-top:8px' }, x))) : null,
+    card('', el('h2', { style: 'margin-bottom:4px' }, 'Is this right?'), el('p', { class: 'soft', style: 'margin:0 0 10px' }, 'This is what your statements say. Press a line to change it.'),
+      line('pay', 'Your paycheck', pays ? 'Not found' : money(p.pay), pays ? 'You type it on the next screen.' : `${every[0].toUpperCase()}${every.slice(1)}${p.pay.next ? `, next on ${when(p.pay.next)}` : ''}`, pays ? null : unsure),
+      p.incomes.length ? line('incomes', 'Other income', `${sum(p.incomes)} a month`, names(p.incomes)) : null,
+      line('living', 'Living costs', lives.length ? 'Not found' : `${own(p.living, p.main)} a month`, lives.length ? 'You type it on the next screen.' : 'Food, gas, shopping. Raise it if you also use cash or another account.'),
+      line('bills', 'Rent and bills', p.bills.length ? `${sum(p.bills)} a month` : 'None found', p.bills.length ? names(p.bills) : 'Add your rent and utilities if you pay them.', p.bills.some((b) => b.name === 'Rent') ? p.notes.rent : null),
+      line('debts', 'Cards and loans', p.debts.length ? (p.debts.some((d) => d.owed == null) ? times(p.debts.length, 'debt') : `${sum(p.debts, 'owed')} owed`) : 'None found', p.debts.length ? null : 'Add the ones you have.', null),
+      p.debts.length ? el('div', { class: 'soft small owing' }, p.debts.map((d) => el('div', {}, about(d)))) : null,
+      line('more', 'Savings, a house, a bonus', p.assets.length + p.once.length ? times(p.assets.length + p.once.length, 'item') : 'Optional', 'You can also do this later.')),
+    buttons(el('button', { class: 'main', onclick: () => to('ask') }, 'Yes, go on'), el('button', { class: 'plain', onclick: () => { W.draft = form.value(); go(1); } }, 'Back'), said(count === 1 ? 'Then one question is left.' : `Then ${times(count, 'question')} are left.`)),
+  ];
+}
+const makePlan = async (form) => { const r = await ask('create', form.value()); S = r.state; W.step = null; W.draft = null; W.part = 0; W.view = null; page = 'today'; draw(); scrollTo(0, 0); toast(r.added ? `Your plan is ready, with ${r.added} transactions` : 'Your plan is ready'); };
+function allParts() {
   const form = planForm(W.draft, W.draft.notes, { first: true });
   const problems = W.problems?.length ? card('', el('h2', {}, 'Some files need a look'), W.problems.map((p) => el('div', { class: 'note small', style: 'margin-top:8px' }, p))) : null;
-  const [pay, incomes, living, bills, owed, bank, assets, once, retire] = form.sections, found = W.draft.accounts.length;
+  const [pay, incomes, living, bills, owed, bank, assets, once, retire] = form.sections;
   const parts = [['Money that comes in', [pay, incomes]], ['What you spend', [living, bills]], ['What you owe', [owed]], ['What you have today', [bank]], ['Anything else', [assets, once, retire]]];
-  const title = el('h2', { style: 'margin-bottom:4px' }), count = el('div', { class: 'soft small num' }), bar = el('i'), note = el('p', { class: 'soft', style: 'margin:10px 0 0' }), last = form.end('Make my plan', async () => { const r = await ask('create', form.value()); S = r.state; W.step = null; W.draft = null; W.part = 0; page = 'today'; draw(); scrollTo(0, 0); toast(r.added ? `Your plan is ready, with ${r.added} transactions` : 'Your plan is ready'); }, () => show(parts.length - 2));
+  const title = el('h2', { style: 'margin-bottom:4px' }), count = el('div', { class: 'soft small num' }), bar = el('i'), note = el('p', { class: 'soft', style: 'margin:10px 0 0' }), last = form.end('Make my plan', () => makePlan(form), () => show(parts.length - 2));
   const next = card('', el('div', { style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap' }, el('button', { class: 'main', onclick: () => { if (!form.check(parts[W.part][1])) show(W.part + 1); } }, 'Next'), el('button', { class: 'plain', onclick: () => { if (W.part) return show(W.part - 1); W.draft = form.value(); go(1); } }, 'Back')));
   function show(k) {
     W.part = k;
     title.textContent = parts[k][0]; count.textContent = `Part ${k + 1} of ${parts.length}`; bar.style.width = `${(k + 1) / parts.length * 100}%`;
-    note.textContent = k === parts.length - 1 ? 'All of this is optional. You can add it later.' : found ? 'This comes from your statements. Correct what is wrong, and type what is missing.' : 'Type your numbers. You can change them later.';
+    note.textContent = k === parts.length - 1 ? 'All of this is optional. You can add it later.' : 'Type your numbers. You can change them later.';
     parts.forEach(([, list], i) => { for (const x of list) x.hidden = i !== k; });
     next.hidden = k === parts.length - 1; last.hidden = !next.hidden; if (problems) problems.hidden = k > 0;
     scrollTo(0, 0);
@@ -1420,15 +1467,18 @@ const EVERY = [['week', 'Every week'], ['2weeks', 'Every two weeks'], ['twice', 
 function planForm(input, notes = {}, { first = false, cash = first, locked = new Set() } = {}) {
   const p = structuredClone(input), two = p.countries === 'both';
   const text = (o, k, label, props = {}) => { const [l, i] = field(label, { value: o[k] ?? '', maxLength: 80, ...props, oninput: (e) => { o[k] = e.target.value; } }); return add(l, i, () => (String(o[k] ?? '').trim() ? null : 'Type a name.')); };
+  /** What the setup asks for later when it is empty: the paycheck, living costs, debts and the money in the bank. */
+  const asked = (o) => o === p || o === p.pay || o === p.pay.days || p.debts.includes(o);
   /** Puts a hint under a box, and what to check before going on. */
   const add = (label, input, check, hint) => { input.check = check; if (hint) label.append(el('span', { class: 'soft small', style: 'display:block;margin-top:5px' }, hint)); return label; };
   const number = (o, k, label, { optional, exact, day, least, hint, problem, ...props } = {}) => { const [l, i] = field(label, { inputMode: 'decimal', autocomplete: 'off', value: o[k] ?? '', placeholder: day ? '1 to 31' : '0', class: o[k] === null && !optional ? 'missing num' : 'num', ...props, oninput: () => { const v = readNumber(i.value, exact); o[k] = i.value.trim() === '' ? null : Number.isNaN(v) ? i.value : v; i.classList.toggle('missing', !optional && o[k] === null); } });
+    if (asked(o)) l.classList.add('asked');
     // Shows how the app understood it: 2.000 becomes 2,000.
     if (!day) i.onblur = () => { if (typeof o[k] === 'number') i.value = o[k].toLocaleString('en-US', { maximumFractionDigits: 6 }); };
     return add(l, i, () => { const v = o[k]; if (k === 'rate' && o.full && (v === null || v === undefined)) return null; return v === null || v === undefined ? (optional ? null : problem ?? (day ? 'Type a day from 1 to 31.' : i.classList.contains('money') ? 'Type this amount.' : 'Type this number.')) : typeof v !== 'number' ? 'Type only a number, such as 1,250.50.' : day && !(Number.isInteger(v) && v >= 1 && v <= 31) ? 'Type a day from 1 to 31.' : v < 0 && k !== 'cash' && k !== 'growth' ? 'It cannot be less than 0.' : least && v < least ? problem ?? `It must be at least ${least}.` : null; }, hint);
   };
   const pick = (o, k, label, options, then) => { const [l, s] = field(label, { onchange: () => { o[k] = s.value; then?.(); } }, options.map(([v, t]) => el('option', { value: v, selected: v === o[k] }, t))); return l; };
-  const date = (o, k, label) => { const [l, i] = field(label, { type: 'date', value: o[k] ?? '', class: o[k] ? '' : 'missing', oninput: (e) => { o[k] = e.target.value; i.classList.toggle('missing', !o[k]); } }); return add(l, i, () => (o[k] ? null : 'Pick a date.')); };
+  const date = (o, k, label) => { const [l, i] = field(label, { type: 'date', value: o[k] ?? '', class: o[k] ? '' : 'missing', oninput: (e) => { o[k] = e.target.value; i.classList.toggle('missing', !o[k]); } }); if (asked(o)) l.classList.add('asked'); return add(l, i, () => (o[k] ? null : 'Pick a date.')); };
   const coin = (o) => (two ? pick(o, 'currency', 'In', [['USD', 'Dollars'], ['MXN', 'Pesos']]) : null);
   const fields = (...x) => el('div', { class: 'fields' }, ...x);
   const section = (title, note, ...x) => card('', el('h2', { style: 'margin-bottom:4px' }, title), note ? said(note) : null, ...x);
@@ -1447,16 +1497,17 @@ function planForm(input, notes = {}, { first = false, cash = first, locked = new
   const RATE = { exact: true, hint: 'Type 0 only if it charges none.', problem: 'Type the interest. It is on the statement or in the lender’s app.' };
   /** The interest of a card. Most people do not know it, so it comes from the statement, or an average can stand in. */
   const rate = (o) => {
-    const read = first && o.account && typeof o.rate === 'number' && W.read?.get(o.account) === o.rate, average = o.currency === 'MXN' ? 51 : 22.4, l = number(o, 'rate', 'Interest, % a year', { ...RATE, hint: read ? (o.rate ? 'From your statement.' : 'Charge cards have no yearly interest.') : null, problem: 'Type the interest, or press I do not know it.' });
+    if (o.kind !== 'card' && !(o.currency === 'USD' && /\b(car|auto)\b/i.test(o.name))) return number(o, 'rate', 'Interest, % a year', RATE);
+    const read = first && o.account && typeof o.rate === 'number' && W.read?.get(o.account) === o.rate, card = o.kind === 'card', average = !card ? 7.5 : o.currency === 'MXN' ? 51 : 22.4, l = number(o, 'rate', 'Interest, % a year', { ...RATE, hint: read ? (o.rate ? 'From your statement.' : 'Charge cards have no yearly interest.') : null, problem: 'Type the interest, or press I do not know it.' });
     if (read) return l;
-    const i = l.querySelector('input'), note = el('span', { class: 'soft small', style: 'display:block;margin-top:5px' }), know = el('button', { type: 'button', class: 'link small', style: 'padding:5px 0 0;text-align:left', onclick: () => { i.value = average; i.dispatchEvent(new Event('input')); note.textContent = `An estimate: what cards in ${o.currency === 'MXN' ? 'Mexico' : 'the United States'} charge on average. Change it when you find yours.`; know.remove(); } }, 'I do not know it');
+    const i = l.querySelector('input'), note = el('span', { class: 'soft small', style: 'display:block;margin-top:5px' }), know = el('button', { type: 'button', class: 'link small', style: 'padding:5px 0 0;text-align:left', onclick: () => { i.value = average; i.dispatchEvent(new Event('input')); note.textContent = `An estimate: what ${card ? 'cards' : 'new car loans'} in ${o.currency === 'MXN' ? 'Mexico' : 'the United States'} charge on average. Change it when you find yours.`; know.remove(); } }, 'I do not know it');
     i.addEventListener('input', () => { note.textContent = ''; });
-    return el('div', {}, l, note, typeof o.rate === 'number' ? null : know);
+    return el('div', { class: 'unit' }, l, note, typeof o.rate === 'number' ? null : know);
   };
   const debt = (o, show) => {
     const name = text(o, 'name', 'Name', locked.has(o.name) ? { disabled: true, title: 'Remove it and add it again to change its name' } : {}), full = el('input', { type: 'checkbox', checked: !!o.full, onchange: () => { o.full = full.checked; } });
     return o.kind === 'card' ? [fields(name, number(o, 'owed', 'You owe now'), coin(o), rate(o)), fields(number(o, 'payment', 'Minimum payment', { hint: 'Type 0 if you do not know it.' }), number(o, 'day', 'Payment is due on day', { day: true, problem: 'Type the day it is due, from 1 to 31. Your bank’s app shows it.' }), number(o, 'closes', 'Statement closes on day (optional)', { optional: true, day: true, hint: 'The last day each bill counts. For example, 20.' })), el('label', { class: 'switch', style: 'border:0;padding-bottom:0' }, full, 'I pay it in full every month')]
-      : [fields(name, number(o, 'owed', 'You owe now'), coin(o), number(o, 'rate', 'Interest, % a year', RATE)), fields(number(o, 'payment', 'Monthly payment', { least: .01, problem: 'Type what you pay each month.' }), number(o, 'fee', 'Part that is insurance or taxes', { hint: 'If 150 of a 1,000 payment is insurance, type 150. Type 0 if there is none.' }), number(o, 'day', 'Day of the month', { day: true, problem: 'Type the day it is due, from 1 to 31.' }))];
+      : [fields(name, number(o, 'owed', 'You owe now'), coin(o), rate(o)), fields(number(o, 'payment', 'Monthly payment', { least: .01, problem: 'Type what you pay each month.' }), number(o, 'fee', 'Part that is insurance or taxes', { hint: 'If 150 of a 1,000 payment is insurance, type 150. Type 0 if there is none.' }), number(o, 'day', 'Day of the month', { day: true, problem: 'Type the day it is due, from 1 to 31.' }))];
   };
   const base = { currency: p.main };
   const sections = [
@@ -1472,11 +1523,11 @@ function planForm(input, notes = {}, { first = false, cash = first, locked = new
     first ? section('Retirement (optional)', 'You can also do this later, in Goals.', el('div', { style: 'margin-top:14px' }, fields(number(p.retire, 'age', 'Your age', { optional: true }), number(p.retire, 'at', 'Retire at'), number(p.retire, 'monthly', `Monthly costs then, in today’s ${!two ? 'money' : p.main === 'MXN' ? 'pesos' : 'dollars'}`, { optional: true })))) : null,
   ];
   const problem = () => el('div', { class: 'note', role: 'alert', hidden: true, style: 'margin-bottom:14px' });
-  /** Says what is missing beside each box, and goes to the first one. */
-  const check = (list) => {
+  /** Says what is missing beside each box, and goes to the first one. With `later`, an empty box that a question asks for is fine. */
+  const check = (list, later = false) => {
     const bad = [];
     for (const i of list.filter(Boolean).flatMap((x) => [...x.querySelectorAll('input')])) {
-      const text = i.disabled ? null : i.check?.();
+      const text = i.disabled || (later && !i.value.trim() && i.closest('.asked')) ? null : i.check?.();
       i.closest('label')?.querySelector('.wrong')?.remove(); i.removeAttribute('aria-invalid');
       if (text) { i.closest('label').append(el('span', { class: 'wrong small' }, text)); i.setAttribute('aria-invalid', 'true'); bad.push(i);
         i.addEventListener('input', () => { i.closest('label')?.querySelector('.wrong')?.remove(); i.removeAttribute('aria-invalid'); }, { once: true }); }
@@ -1571,7 +1622,7 @@ function yourData() {
     phone ? el('p', { class: 'soft small', style: 'margin:0' }, 'Free software under the GPLv3 license, without any warranty. ', el('a', { href: 'https://github.com/ag-scribbles/all-in-finance', target: '_blank', rel: 'noopener', style: 'color:var(--accent)' }, 'See the code')) : null,
   ], 'Restore this backup', async () => {
     if (!backup) return;
-    S = await ask('restore', backup); editing = null; W.step = null; W.draft = null; page = 'today'; draw(); scrollTo(0, 0); toast('Your data is back');
+    S = await ask('restore', backup); editing = null; W.step = null; W.draft = null; W.view = null; page = 'today'; draw(); scrollTo(0, 0); toast('Your data is back');
   }, 'Close');
   $('#dialog .main').hidden = true;
 }
