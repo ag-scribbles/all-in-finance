@@ -247,7 +247,8 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
         else edits.push(...listed(book, [LEFT]), ...newEntry(row++, { date: now, what: LEFT, type: 'Spending', category: LEFT, account: '', amount, currency, rate: fx, from: gap.id }));
         notes = { ...notes, left: [...(notes.left ?? []).filter((g) => g.id !== gap.id), gap].slice(-20) };
       }
-      edits.push(saveNotes({ ...notes, bank: { date: today, same: inBalance(book, notes, now) } }));
+      // The same day keeps one balance, the last one.
+      edits.push(saveNotes({ ...notes, checks: (notes.checks ?? []).filter((c) => c.date !== today), bank: { date: today, same: inBalance(book, notes, now) } }));
       return edits;
     }
     case 'number': {
@@ -556,7 +557,9 @@ export function settleEdits(book: Workbook, read: Read[], today: string, prices:
     const first = start.map((c): Card => ({ ...(notes.cards.find((x) => x.debt === c.debt) ?? { debt: c.debt }), balance: { amount: c.owed, date: today, same: typed.filter((e) => cardOf(book, e) === c.debt).length } }));
     notes = { ...notes, cards: [...notes.cards.filter((c) => !first.some((f) => f.debt === c.debt)), ...first] };
   }
-  if (start.length || (!old && base)) edits.push(saveNotes(notes));
+  const checked = !!base && !notes.checks?.some((c) => c.date === toDate(base));
+  if (checked) notes = { ...notes, checks: [...(notes.checks ?? []), { date: toDate(base), usd: round(results(book).start) }].sort((a, b) => a.date.localeCompare(b.date)).slice(-60) };
+  if (start.length || (!old && base) || checked) edits.push(saveNotes(notes));
   for (const c of cards) {
     const debt = debts.find((d) => d.name === c.debt)!, owed = Math.max(0, c.owed);
     if (Math.abs(n(book.get('Debts', `F${debt.row}`)) - owed) < 0.005) continue;
@@ -604,6 +607,14 @@ function bankParts(book: Workbook, bank: ReturnType<typeof bankNow>) {
     return { name: x.name, currency: x.currency, own, amount: round(x.amount + (only ? as({ own: own - x.own }) : mine.reduce((sum, y) => sum + (y.currency === x.currency ? y.amount : as(y)), 0))) };
   });
   return { accounts, loose: round(total - accounts.reduce((sum, x) => sum + x.own, 0)), known };
+}
+
+const MOVES = ['Between my accounts', 'Card payment', 'Card payment or own transfer', 'Cash advance', 'Installment on an earlier purchase'];
+/** What an entry did to the bank: 1 for money in, −1 for money out, and 0 for card purchases, cash and transfers between accounts. */
+function bankWay(e: CardEntry, inBank: (e: CardEntry) => boolean): number {
+  const paid = e.type === 'Not counted' && !MOVES.includes(e.category);
+  if (e.account ? inBank(e) : /^(App: |Balance )/.test(e.from) || (e.type === 'Not counted' && e.category === 'Card payment')) return paid ? -1 : -throughBank(e) || 0;
+  return 0;
 }
 
 /** The money in the bank now: the last balance, with what the accounts paid and received since. */
@@ -817,9 +828,10 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   const now = toSerial(today), monday = mondayOf(today);
   const goal = (label: string, column = 'C') => book.get('Goals', `${column}${rowOf(book, 'Goals', label)}`);
   const list = (column: string) => { const out: string[] = []; for (let r = 5; r <= book.rows('Lists'); r++) if (s(book.get('Lists', `${column}${r}`))) out.push(s(book.get('Lists', `${column}${r}`))); return out; };
+  const inBank = bankEntry(notesOf(book));
   const entries = entryRows(book).map((r) => {
     const c = (column: string) => book.get(ENTRIES, `${column}${r}`);
-    return { row: r, date: day(c('A')), what: s(c('B')), type: s(c('C')), category: s(c('D')), account: s(c('E')), amount: n(c('F')), currency: s(c('G')), usd: n(c('I')), limit: n(c('L')), from: s(c('N')) };
+    return { row: r, date: day(c('A')), what: s(c('B')), type: s(c('C')), category: s(c('D')), account: s(c('E')), amount: n(c('F')), currency: s(c('G')), usd: n(c('I')), limit: n(c('L')), from: s(c('N')), bank: bankWay(cardEntry(book, r), inBank) };
   });
   const counted = entries.filter((e) => e.date && e.limit).map((e) => ({ day: toSerial(e.date!), usd: e.limit }));
   const spent = (from: number, before: number) => counted.reduce((sum, e) => (e.day >= from && e.day < before ? sum + e.usd : sum), 0);
@@ -837,7 +849,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   return {
     today, year, payTimes: PAY[aboutOf(book).every].perMonth * 12, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: base + over.carry, base, spent: spent(counts, monday + 7), counts: toDate(counts), days: monday + 7 - counts, start: toDate(weeks.start), ...over },
     fx: n(book.value('fx')), pay: n(book.value('pay')), living: n(book.value('living')), livingCurrency: s(book.value('living_cur')), payCurrency: s(book.value('pay_cur')),
-    balance: { amount: round(n(book.value('cash_now')) + bank.change), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')), checked: n(book.value('cash_now')), since: bank.since, usd: found.start + bank.usd, ...bankParts(book, bank) },
+    balance: { amount: round(n(book.value('cash_now')) + bank.change), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')), checked: n(book.value('cash_now')), since: bank.since, usd: found.start + bank.usd, checks: notesOf(book).checks ?? [], ...bankParts(book, bank) },
     results: { ...found, worth: found.worth + bank.usd + newer.usd }, future: futureOf(book), subs: subscriptions(entries, notesOf(book).subs ?? {}, canceled, today), once: onceRows(book), upcoming: oneByOne(items), since: sinceBalance(book, now).map((x) => x.row),
     debts: debtsOf(book).map((d) => ({
       name: d.name, kind: d.kind, currency: d.currency, start: n(book.get('Debts', `D${d.row}`)), rate: n(book.get('Debts', `E${d.row}`)), owed: n(book.get('Debts', `F${d.row}`)), usd: n(book.get('Debts', `G${d.row}`)),

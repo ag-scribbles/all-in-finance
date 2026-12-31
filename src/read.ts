@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Rules } from './classify.ts';
 import { findAccounts, loadSettings, misplacedFiles } from './config.ts';
 import { loadRates, type Rates } from './fx.ts';
-import { importAll, type Imported } from './import.ts';
+import { bankMonths, importAll, type Imported } from './import.ts';
 import { ledgerCsv, reportHtml } from './report.ts';
 import { summarize, type Summary, toTransactions } from './summary.ts';
 import type { Loan } from './types.ts';
@@ -31,7 +31,7 @@ export async function readStatements(root: string, today: string, load: typeof l
   save('weekly-report.html', reportHtml(summary, settings.countries === 'both'));
   save('all-transactions.csv', ledgerCsv(summary));
   // The app uses these dates to say when the next statement is ready.
-  save('statements.json', JSON.stringify(accounts.filter((i) => i.through).map((i) => ({ account: i.account.name, through: i.through })), null, 1));
+  save('statements.json', JSON.stringify(accounts.filter((i) => i.through).map((i) => ({ account: i.account.name, through: i.through, bank: i.account.type === 'bank' ? bankMonths(i) ?? null : undefined })), null, 1));
   // What each card asks for, for the payments and installments in the app.
   save('cards.json', JSON.stringify(accounts.filter((i) => i.account.type === 'credit' && i.through && i.obligation).map((i) => ({ account: i.account.name, closes: i.through, due: i.obligation?.due, full: i.obligation?.full ?? 0, minimum: i.obligation?.minimum ?? 0, owed: i.obligation?.owed ?? 0, plans: i.plans ?? [] })), null, 1));
   return { summary, accounts, loans, problems };

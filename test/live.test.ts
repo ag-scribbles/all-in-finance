@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { sortStores, choose, chosen } from '../app/sorting.ts';
 import { subscriptions, type SubNote } from '../app/subs.ts';
+import { bankMonths } from '../src/import.ts';
 import { matchTransfers } from '../src/classify.ts';
 import { bestCategory } from '../src/stores.ts';
 import { open } from './plan.ts';
@@ -240,4 +241,21 @@ test('accounts: names are checked, one alone has all the money, and a removed on
   store.change(byAccount([{ name: 'US - Bank', currency: 'USD', amount: 700 }], { gone: ['US - Old'] }));
   store.change(buy('Vase', 'US - Old', 5)); near(store.state().balance.accounts[0]!.amount, 695); near(store.state().balance.loose, 0);
   assert.ok(!store.state().balance.known.some((a) => a.name === 'US - Old'));
+});
+test('history: what each entry did to the bank, and the balances of the days it was checked', () => {
+  const { store } = payments(), way = (what: string) => store.state().entries.filter((e) => e.what === what).at(-1)!.bank, day = store.state().today;
+  assert.deepEqual(store.state().balance.checks.length, 1);
+  store.change(buy('Debit lamp', 'US - Bank', 40)); store.change(buy('Card lamp', 'MX - Card', 40)); store.change(buy('Cash lamp', 'Cash', 40));
+  store.change({ ...buy('Pay slip', 'US - Bank', 500), type: 'Income', category: 'Salary' } as never);
+  assert.deepEqual([way('Debit lamp'), way('Card lamp'), way('Cash lamp'), way('Pay slip')], [-1, 0, 0, 1]);
+  store.change({ do: 'pay', debt: 'Gold card', account: 'US - Bank', amount: 20, currency: 'USD', date: day, plan: null, as: null, part: null, whole: false, inBank: false, inOwed: false } as never);
+  assert.equal(way('Gold card'), -1);
+  const s = store.change(down(store.state().balance.amount - 60)); assert.equal(s.entries.at(-1)!.bank, -1); // Paid or transferred.
+  store.settle(); const checks = store.state().balance.checks; assert.equal(checks.at(-1)!.date, day); near(checks.at(-1)!.usd, store.state().balance.usd);
+});
+test('history: a bank account in the statements says what it had when each month began', () => {
+  const rows = [['2026-11-20', -30], ['2026-12-02', 100], ['2026-12-10', -25]].map(([date, amount]) => ({ date, amount, description: 'x', file: 'a' }));
+  const one = { account: { name: 'US - Bank', type: 'bank', currency: 'USD' }, rows, from: '2026-11-15', through: '2026-12-31', closing: 245, days: 40 } as never;
+  assert.deepEqual(bankMonths(one)!.starts, { '2026-11': 200, '2026-12': 170, '2027-01': 245 });
+  assert.equal(bankMonths({ ...(one as object), closing: undefined } as never), undefined);
 });

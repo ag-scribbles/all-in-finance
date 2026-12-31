@@ -12,7 +12,7 @@ import { lastBackup, packed, restore } from './backup.ts';
 import { buildWorkbook, loanCategory } from './build.ts';
 import type { Read } from './cards.ts';
 import { draftOf } from './draft.ts';
-import { type Covered, statementsDue } from './due.ts';
+import { type Covered, banksOf, statementsDue } from './due.ts';
 import { type Action, type PictureLine, Problem } from './model.ts';
 import { changeRequests, loadRequests, promptFor } from './requests.ts';
 import { type Get, Market } from './market.ts';
@@ -54,7 +54,7 @@ function open(root: string, today: () => string, load: Load, get?: Get) {
     if (fx) store.setRate(fx);
     store.closeWeeks(); store.settle();
     const read = report<Read>('cards.json'), state = store.state(), cards = store.cards(read), linked = new Set(cards.map((c) => c.account));
-    return { ...state, name: settings.name ?? '', rate: rate.info(), market: market.info(store.symbols(), day), statements: statementsDue(report<Covered>('statements.json'), day), cards, newCards: read.filter((r) => !linked.has(r.account)), nextYear: planYear(day) > state.year ? planYear(day) : null, hasReport: existsSync(join(root, 'reports', 'weekly-report.html')), lastBackup: lastBackup(root) };
+    return { ...state, name: settings.name ?? '', rate: rate.info(), market: market.info(store.symbols(), day), statements: statementsDue(report<Covered>('statements.json'), day), banks: banksOf(report<Covered>('statements.json')), cards, newCards: read.filter((r) => !linked.has(r.account)), nextYear: planYear(day) > state.year ? planYear(day) : null, hasReport: existsSync(join(root, 'reports', 'weekly-report.html')), lastBackup: lastBackup(root) };
   };
   const refresh = async () => { await Promise.race([Promise.all([two() && rate.refresh(), store.exists && market.refresh(store.symbols())]), new Promise((done) => setTimeout(done, 3000))]); };
 

@@ -1,7 +1,10 @@
 // When each account has a new statement, from the closing dates of the ones already read.
+import type { BankMonths } from '../src/import.ts';
 import { addDays, monthsLater } from '../src/text.ts';
 
-export type Covered = { account: string; through: string };
+export type Covered = { account: string; through: string; bank?: BankMonths | null };
+/** What each bank account had. One statement without a balance leaves the total unknown, so then there is none. */
+export const banksOf = (covered: Covered[]) => (covered.some((c) => c.bank === null) ? [] : covered.flatMap(({ account, through, bank }) => (bank ? [{ account, through, ...bank }] : [])));
 export type Due = { account: string; closes: string; from: string; missing: number };
 
 /** Banks need a day or two to publish a statement after it closes. */

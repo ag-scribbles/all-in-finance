@@ -1189,10 +1189,37 @@ function goals() {
 
 // ---------- History
 let find = '', month = null, everything = false;
+/** The bank in one month, or in all of them: what it had, what came in, what went out and what it has. Null when no statement or balance says how it began. */
+function bankMonth(m) {
+  const banks = S.banks ?? [], now = S.today.slice(0, 7), toUsd = (x, c) => (c === 'MXN' ? x / S.fx : x), sum = (list, f) => list.reduce((n, x) => n + f(x), 0);
+  const entries = S.entries.filter((e) => e.date && e.bank), next = (x) => { const d = new Date(`${x}-15T12:00:00Z`); d.setUTCMonth(d.getUTCMonth() + 1); return d.toISOString().slice(0, 7); };
+  /** What the bank had when a month began: from the statements, or from the last balance before it. */
+  const began = (x) => {
+    if (banks.length && banks.every((b) => b.starts[x] !== undefined)) return { usd: sum(banks, (b) => toUsd(b.starts[x], b.currency)), read: true };
+    const check = (S.balance.checks ?? []).filter((c) => c.date < `${x}-01`).at(-1);
+    return check ? { usd: check.usd + sum(entries.filter((e) => e.date > check.date && e.date < `${x}-01`), (e) => e.bank * e.usd) } : null;
+  };
+  const every = m === 'all', start = every ? (banks.length ? { usd: sum(banks, (b) => toUsd(b.starts[b.from.slice(0, 7)], b.currency)), read: true } : null) : began(m);
+  const end = every || m >= now ? { usd: S.balance.usd } : began(next(m));
+  if (!start || !end) return null;
+  const mine = entries.filter((e) => every || e.date.startsWith(m)), groups = (way) => { const sums = new Map(); for (const e of mine) if (e.bank === way) { const c = `${e.type === 'Money back' ? 'Money back: ' : ''}${catName(e.type === 'Not counted' && ['Between my accounts', 'Card payment or own transfer'].includes(e.category) ? 'Card payment' : e.category)}`, x = sums.get(c) ?? [0, 0]; sums.set(c, [x[0] + e.usd, x[1] + 1]); } return [...sums].sort((a, b) => b[1][0] - a[1][0]).map(([c, [v, k]]) => [c, v, times(k, 'entry', 'entries')]); };
+  const ins = groups(1), outs = groups(-1), put = (x, name, note) => { if (Math.abs(x) >= .5) (x > 0 ? ins : outs).push([name, Math.abs(x), note]); };
+  // The statements know the change of each account, also for transfers. What is left after them has no entry.
+  let moves = 0;
+  if (start.read) {
+    const last = every ? '' : next(m), through = (b) => b.starts[last] === undefined;
+    const change = sum(banks, (b) => toUsd((through(b) ? b.closing : b.starts[last]) - b.starts[every ? b.from.slice(0, 7) : m], b.currency));
+    moves = change - sum(banks, (b) => sum(mine.filter((e) => e.account === b.account && e.date <= b.through), (e) => e.bank * e.usd));
+    put(moves, 'Transfers, their fees and the exchange rate', 'What moving money between your accounts cost, and what went to accounts that are not here');
+  }
+  const known = sum(ins, (x) => x[1]) - sum(outs, (x) => x[1]), rest = end.usd - start.usd - known, upTo = banks.length ? banks.map((b) => b.through).sort()[0] : null;
+  put(rest, 'No entry for this', `${rest > 0 ? 'It came in' : 'It left the bank'}, and nothing in the app says why${upTo && (every || upTo.startsWith(m)) ? `. Your statements end on ${when(upTo)} or later` : ''}`);
+  return { start: start.usd, end: end.usd, ins, outs, in: sum(ins, (x) => x[1]), out: sum(outs, (x) => x[1]), rest, now: every || m >= now };
+}
 function history() {
   const all = S.entries.filter((e) => e.date), monthsSeen = [...new Set(all.map((e) => e.date.slice(0, 7)))].sort().reverse();
   if (!month || (month !== 'all' && !monthsSeen.includes(month))) month = monthsSeen[0] ?? 'all';
-  const list = el('div'), bars = el('div'), totals = el('div', { class: 'tiles', style: 'margin-bottom:24px' });
+  const list = el('div'), bars = el('div'), spentBox = el('div', { style: 'margin-bottom:18px' }), note = el('div', { class: 'soft small num', style: 'margin:-10px 0 24px' }), totals = el('div', { class: 'tiles', style: 'margin-bottom:24px' });
   const [searchLabel, search] = field('Find', { type: 'search', value: find, placeholder: 'Coffee, rent, 12.50…', oninput: () => { find = search.value; show(); } });
   const [monthLabel, pick] = field('Month', { onchange: () => { month = pick.value; show(); } }, ['all', ...monthsSeen].map((m) => el('option', { value: m, selected: m === month }, m === 'all' ? 'All months' : monthYear(`${m}-01`))));
   const moved = el('input', { type: 'checkbox', checked: everything, onchange: () => { everything = moved.checked; show(); } });
@@ -1201,14 +1228,23 @@ function history() {
     const rows = inMonth.filter((e) => (everything || e.type !== 'Not counted') && (!words || `${e.what} ${e.category} ${e.account} ${e.amount.toFixed(2)}`.toLowerCase().includes(words))).sort((a, b) => b.date.localeCompare(a.date) || b.row - a.row);
     const sum = (t) => inMonth.filter((e) => e.type === t).reduce((n, e) => n + e.usd, 0), income = sum('Income'), out = sum('Spending') + sum('Loan payment') - sum('Money back');
     const byCategory = (label, ...types) => () => { const sums = new Map(); for (const e of inMonth) if (types.includes(e.type)) { const s = sums.get(e.category) ?? [0, 0]; sums.set(e.category, [s[0] + (e.type === 'Money back' ? -1 : 1) * e.usd, s[1] + 1]); } return [lines([...[...sums].sort((a, b) => b[1][0] - a[1][0]).map(([c, [v, k]]) => [c, v, times(k, 'entry', 'entries')]), [label, [...sums.values()].reduce((n, [v]) => n + v, 0), '', true]])]; };
-    totals.replaceChildren(tile('Income', income, null, byCategory('Income', 'Income')), tile('Money out', out, null, byCategory('Money out', 'Spending', 'Loan payment', 'Money back')), tile('Left', income - out, null, () => [lines([['Income', income], ['Money out', -out], ['Left', income - out, '', true]])]));
+    const B = bankMonth(month), name = month === 'all' ? null : when(`${month}-01`, { month: 'long' }), spent = byCategory('You spent', 'Spending', 'Loan payment', 'Money back');
+    if (B) {
+      const endName = B.now ? 'In the bank now' : `At the end of ${name}`, startName = name ? `When ${name} began` : 'When your statements began', all = () => [lines([[startName, B.start], ...B.ins, ...B.outs.map(([a, x, n]) => [a, -x, n]), [endName, B.end, '', true]]), said('Only what moved the bank. Purchases on a credit card count when you pay the card.')];
+      totals.replaceChildren(tile('Came in', B.in, null, () => [lines([...B.ins, ['Came in', B.in, '', true]])]), tile('Went out', B.out, null, () => [lines([...B.outs, ['Went out', B.out, '', true]]), said('Card payments are here. Purchases on a credit card are not, because they leave the bank when you pay the card.')]), tile(endName, B.end, null, all));
+      note.replaceChildren(`${name ? `${name} began` : 'Your statements began'} with ${usd(B.start)} in the bank.`, B.rest <= -20 ? ` ${usd(-B.rest)} left without an entry. Upload your next statements, and the app can say what it was.` : '');
+    } else {
+      totals.replaceChildren(tile('Income', income, null, byCategory('Income', 'Income')), tile('You spent', out, null, spent), tile('Income less spending', income - out, null, () => [lines([['Income', income], ['You spent', -out], ['Income less spending', income - out, '', true]])]));
+      note.textContent = 'This is not your bank balance. Purchases on a credit card count here before you pay the card, and card payments do not.';
+    }
+    spentBox.replaceChildren(whyNumber(el('div', { class: 'big num', style: 'font-size:27px' }, usd(out)), 'You spent', spent), el('div', { class: 'soft small' }, 'What you spent, with credit cards too. Payments to a card are not here, so nothing counts twice.'));
     const by = new Map(); for (const e of inMonth) { const s = { Spending: 1, 'Loan payment': 1, 'Money back': -1 }[e.type]; if (s) by.set(e.category, (by.get(e.category) ?? 0) + s * e.usd); }
     const top = [...by].filter(([, v]) => v >= .5).sort((a, b) => b[1] - a[1]), max = top[0]?.[1] ?? 1;
     bars.replaceChildren(...(top.length ? top.map(([c, v]) => el('div', { style: 'margin-bottom:13px' }, el('div', { class: 'num', style: 'display:flex;justify-content:space-between;gap:10px;font-size:15px' }, el('span', {}, `${icons[c] ?? '•'} ${c}`), el('b', {}, usd(v))), el('div', { class: 'bar', style: 'height:8px;margin-top:5px', 'aria-hidden': 'true' }, el('i', { style: `width:${v / max * 100}%;background:var(--out)` })))) : [el('p', { class: 'soft' }, 'Nothing here yet.')]));
     list.replaceChildren(...rows.slice(0, limit).map((e) => el('div', { class: 'row entry' }, el('div', { class: 'date num' }, el('span', {}, when(e.date, { month: 'short' })), el('b', {}, when(e.date, { day: 'numeric' }))), el('div', { class: 'grow' }, el('div', { class: 'name' }, e.what), el('div', { class: 'soft small' }, [catName(e.category), e.account && shortName(e.account), e.from === 'You, on the statement' || e.from === 'Statement and you' ? 'typed, and on the statement' : ''].filter(Boolean).join(' · '))), el('div', { class: 'end' }, el('div', { class: 'right num' }, el('div', { class: e.type === 'Income' || e.type === 'Money back' ? 'plus' : '', style: 'font-weight:650' }, `${e.type === 'Income' || e.type === 'Money back' ? '+' : ''}${own(e.amount, e.currency, true)}`), el('div', { class: 'soft small' }, e.type === 'Not counted' ? 'Not counted' : other(e.amount, e.currency))), el('button', { class: 'plain', 'aria-label': `Change ${e.what}`, onclick: () => editDialog(e) }, 'Change')))), rows.length > limit ? el('button', { class: 'plain', style: 'margin-top:12px', onclick: () => show(limit + 200) }, `Show more, ${rows.length - limit} left`) : '', rows.length ? '' : el('p', { class: 'soft' }, 'Nothing matches.'));
   }
   show();
-  return [standsOut(), card('w8', totals, el('div', { class: 'fields' }, searchLabel, monthLabel), el('label', { class: 'switch', style: 'border:0' }, moved, el('span', {}, 'Also show card payments and transfers')), list), card('w4', el('h2', {}, 'Where it went'), bars, S.hasReport ? el('p', { class: 'small', style: 'margin:18px 0 0' }, phone ? el('button', { class: 'link', onclick: openReport }, 'Open the weekly report') : el('a', { href: '/report', target: '_blank', style: 'color:var(--accent);font-weight:650' }, 'Open the weekly report')) : null)];
+  return [standsOut(), card('w8', totals, note, el('div', { class: 'fields' }, searchLabel, monthLabel), el('label', { class: 'switch', style: 'border:0' }, moved, el('span', {}, 'Also show card payments and transfers')), list), card('w4', el('h2', {}, 'Where it went'), spentBox, bars, S.hasReport ? el('p', { class: 'small', style: 'margin:18px 0 0' }, phone ? el('button', { class: 'link', onclick: openReport }, 'Open the weekly report') : el('a', { href: '/report', target: '_blank', style: 'color:var(--accent);font-weight:650' }, 'Open the weekly report')) : null)];
 }
 function editDialog(e) {
   const [a, what] = field('What for', { required: true, value: e.what }), [b, amount] = field(`Amount${inWord(e.currency)}`, amountInput(e.amount)), [c, date] = field('Date', { type: 'date', required: true, value: e.date });

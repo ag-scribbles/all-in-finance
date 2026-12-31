@@ -182,3 +182,12 @@ export async function importAll(statementsDir: string, folders: AccountFolders[]
   }).sort((a, b) => a.account.name.localeCompare(b.account.name));
   return { accounts, loans: [...loans.values()], files };
 }
+
+/** A bank account in the statements: what it had when each month began, and on the last day they cover. The first month begins on `from`. */
+export type BankMonths = { currency: Account['currency']; from: string; closing: number; starts: Record<string, number> };
+export function bankMonths({ account, rows, from, through, closing }: Imported): BankMonths | undefined {
+  if (account.type !== 'bank' || !from || !through || closing === undefined) return undefined;
+  const before = (day: string) => Math.round((closing - rows.reduce((sum, r) => (r.date >= day && r.date <= through ? sum + r.amount : sum), 0)) * 100) / 100, starts: Record<string, number> = {};
+  for (let month = from.slice(0, 7), after = new Date(Date.parse(through) + 864e5).toISOString().slice(0, 7); month <= after; month = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1)).toISOString().slice(0, 7)) starts[month] = before(`${month}-01`);
+  return { currency: account.currency, from, closing, starts };
+}
