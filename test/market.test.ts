@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -98,4 +98,15 @@ test('market: a price that is already the last one is not asked for again', asyn
   closes = old; await m.refresh(['CCC']); assert.equal(asked, 4);
   await make().refresh(['CCC']); assert.equal(asked, 4); // Opening the app again does not use up the day.
   await make().refresh(['CCC'], true); assert.equal(asked, 5);
+});
+
+test('map: the boxes fill the space, each as large as its part', () => {
+  const page = readFileSync(new URL('../app/page.html', import.meta.url), 'utf8'), at = page.indexOf('function treemap('), code = page.slice(at, page.indexOf('\n}\n', at) + 2);
+  const map = new Function(`${code}; return treemap;`)() as (sizes: number[], w: number, h: number) => number[][];
+  for (const [w, h] of [[340, 300], [1000, 380]] as const) {
+    const sizes = [50, 20, 10, 10, 7, 3], boxes = map(sizes, w, h);
+    boxes.forEach(([x, y, bw, bh], i) => { assert.ok(Math.abs(bw! * bh! - sizes[i]! / 100 * w * h) < .01); assert.ok(x! >= -.01 && y! >= -.01 && x! + bw! <= w + .01 && y! + bh! <= h + .01); });
+    for (const [i, a] of boxes.entries()) for (const b of boxes.slice(i + 1)) assert.ok(a[0]! + a[2]! <= b[0]! + .01 || b[0]! + b[2]! <= a[0]! + .01 || a[1]! + a[3]! <= b[1]! + .01 || b[1]! + b[3]! <= a[1]! + .01, 'two boxes overlap');
+  }
+  assert.equal(map([5], 100, 100).length, 1);
 });
