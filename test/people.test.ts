@@ -38,7 +38,7 @@ async function uploadAll(ask: Any, p: Person) {
   }
   return asked;
 }
-const filled = (d: Draft, cash: number) => ({ ...d, cash: d.cash ?? cash, debts: d.debts.map((x) => ({ ...x, owed: x.owed ?? 9000, rate: x.rate ?? 7 })) });
+const filled = (d: Draft, cash: number) => ({ ...d, cash: d.cash ?? cash, debts: d.debts.map((x) => ({ ...x, owed: x.owed ?? 9000, rate: x.rate ?? 7, day: x.day ?? 5 })) });
 
 test('someone in the United States', async (t) => {
   const { root, ask } = await start(t), p = people(today).us;
@@ -56,11 +56,20 @@ test('someone in the United States', async (t) => {
   assert.deepEqual(draft.debts.map((d) => [d.kind, d.full, d.rate]), [['card', true, 21.5], ['card', false, 24.99], ['loan', false, null]]);
   assert.ok(draft.living! > 700 && draft.living! < 1500, String(draft.living));
   await assert.rejects(ask('create', draft), /money in your bank is missing/);
+  // What the statements do not say stays empty. The app does not guess it.
+  const typed = filled(draft, 2600), loan = (more: object) => ({ ...typed, debts: typed.debts.map((d) => (d.kind === 'loan' ? { ...d, ...more } : d)) });
+  assert.equal(draft.debts.find((d) => d.kind === 'loan')!.day, 5); // Its payments are in the statements.
+  assert.match(draft.notes.living!, /counts only .*If you also spend from another account/);
+  await assert.rejects(ask('create', loan({ rate: null })), /interest of .* is missing/);
+  await assert.rejects(ask('create', loan({ day: null })), /payment day of .* is missing|is missing/);
 
   const { state: s, added } = await ask('create', filled(draft, 2600));
   assert.equal(s.entries.length, added);
   assert.deepEqual([s.both, s.fx, s.year, s.newCards.length], [false, 1, 2027, 0]);
   assert.ok(s.results.cardFree && s.results.low.cash > 0);
+  // Made on a Sunday, so the first week has the money for one day.
+  assert.deepEqual([s.week.days, s.week.counts], [1, today]);
+  near(s.week.base, s.living * 12 / 365);
   assert.equal(s.cards.find((c: Any) => /2222/.test(c.debt)).last.due, '2027-01-14');
   assert.ok(existsSync(join(root, 'All-in finance.xlsx')) && s.hasReport);
   assert.equal((await ask('statements')).added, 0);

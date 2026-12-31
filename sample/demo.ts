@@ -36,7 +36,7 @@ if (fresh) {
   for (const f of person.files) { const r = await ask('upload', f.data, f.name); if (r.state === 'ask') await ask('whose', { id: r.id, answer: f.answer }); }
   const { draft } = await ask('draft', null), pesos = who === 'mx';
   await ask('create', {
-    ...draft, cash: draft.cash ?? (pesos ? 12000 : 2600), retire: { age: 34, at: 65, monthly: pesos ? 18000 : 2500 },
+    ...draft, cash: draft.lastCash ?? (pesos ? 12000 : 2600), retire: { age: 34, at: 65, monthly: pesos ? 18000 : 2500 },
     debts: draft.debts.map((d: any) => ({ ...d, owed: d.owed ?? (d.currency === 'MXN' ? 850000 : 11200), rate: d.rate ?? 9 })),
     assets: [{ name: 'Retirement account', kind: 'Retirement', amount: pesos ? 90000 : 8500, currency: draft.main, growth: 4, each: pesos ? 1500 : 250 }, ...(who === 'both' ? [{ name: 'House', kind: 'Other', amount: 1400000, currency: 'MXN', growth: 0, each: 0 }] : [])],
   });

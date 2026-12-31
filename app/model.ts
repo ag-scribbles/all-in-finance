@@ -785,6 +785,8 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   const counted = entries.filter((e) => e.date && e.limit).map((e) => ({ day: toSerial(e.date!), usd: e.limit }));
   const spent = (from: number, before: number) => counted.reduce((sum, e) => (e.day >= from && e.day < before ? sum + e.usd : sum), 0);
   const { facts, weeks } = weekly(book, today), over = carryOver(weeks, spent, facts);
+  // A plan that began in the middle of this week has money only for the days that are left.
+  const began = toSerial(aboutOf(book).entriesFrom) + 183, counts = monday < weeks.start && began > monday && began <= monday + 6 ? began : monday, base = (facts.limit * (monday + 7 - counts)) / 7;
   const items = calendar(book).map(({ serial, ...x }) => ({ ...x, date: toDate(serial) }));
   const year = Number(s(book.get('Year', 'A1')));
   const about = aboutOf(book);
@@ -794,7 +796,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   const more = (a: { row: number; amount: number; usd: number }) => { const later = holds.get(a.row)?.now?.later ?? 0; return { own: later, usd: !later ? 0 : currencyAt(book, a.row) === 'MXN' ? later / n(book.value('fx')) : later }; };
   const newer = [...holds.values()].reduce((sum, a) => ({ usd: sum.usd + more(a).usd, retired: sum.retired + (a.retirement ? more(a).usd : 0) }), { usd: 0, retired: 0 });
   return {
-    today, year, payTimes: PAY[aboutOf(book).every].perMonth * 12, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: facts.limit + over.carry, base: facts.limit, spent: spent(monday, monday + 7), start: toDate(weeks.start), ...over },
+    today, year, payTimes: PAY[aboutOf(book).every].perMonth * 12, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: base + over.carry, base, spent: spent(counts, monday + 7), counts: toDate(counts), days: monday + 7 - counts, start: toDate(weeks.start), ...over },
     fx: n(book.value('fx')), pay: n(book.value('pay')), living: n(book.value('living')), livingCurrency: s(book.value('living_cur')), payCurrency: s(book.value('pay_cur')),
     balance: { amount: round(n(book.value('cash_now')) + bank.change), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')), checked: n(book.value('cash_now')), since: bank.since, usd: found.start + bank.usd },
     results: { ...found, worth: found.worth + bank.usd + newer.usd }, future: futureOf(book), subs: subscriptions(entries, notesOf(book).subs ?? {}, canceled, today), once: onceRows(book), upcoming: oneByOne(items), since: sinceBalance(book, now).map((x) => x.row),

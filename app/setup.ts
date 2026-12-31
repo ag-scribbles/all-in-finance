@@ -83,7 +83,7 @@ export function checkSetup(input: unknown, today: string): Setup {
   if (!x || typeof x !== 'object') fail('The plan is empty.');
   const text = (v: unknown, what: string, most = 80): string => { const t = String(v ?? '').replace(/[\u0000-\u001f\s]+/g, ' ').trim().slice(0, most); return t || fail(`${what} is missing.`); };
   const number = (v: unknown, what: string, low = 0, high = 1e10): number => { const n = Number(v); return v === null || v === '' || !Number.isFinite(n) ? fail(`${what} is missing.`) : n < low || n > high ? fail(`Check ${what.charAt(0).toLowerCase()}${what.slice(1)}.`) : round(n); };
-  const day = (v: unknown, what: string): number => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 31 ? n : fail(`${what} must be a day from 1 to 31.`); };
+  const day = (v: unknown, what: string): number => { const n = Number(v); return v === null || v === undefined || v === '' ? fail(`${what} is missing.`) : Number.isInteger(n) && n >= 1 && n <= 31 ? n : fail(`${what} must be a day from 1 to 31.`); };
   const date = (v: unknown, what: string): string => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && new Date(`${v}T00:00:00Z`).toJSON()?.startsWith(v) ? v : fail(`${what} is missing.`));
   if (!['US', 'MX', 'both'].includes(x.countries)) fail('Pick where you have accounts.');
   const only = onlyCurrency(x.countries);
@@ -102,7 +102,7 @@ export function checkSetup(input: unknown, today: string): Setup {
     once: list(x.once, 40).map((o) => { const name = text(o.name, 'The name of money that comes once'); return { name, date: date(o.date, `The date of ${name}`), amount: number(o.amount, `The amount of ${name}`), currency: currency(o.currency), out: !!o.out, count: o.count !== false }; }),
     debts: list(x.debts, 40).map((d) => {
       const name = text(d.name, 'The name of a debt'), kind = d.kind === 'loan' ? 'loan' : 'card';
-      const one: Debt = { name, kind, currency: currency(d.currency), owed: number(d.owed, `What you owe on ${name}`), rate: number(d.rate ?? 0, `The interest of ${name}`, 0, 300), payment: number(d.payment ?? 0, `The payment of ${name}`), fee: kind === 'loan' ? number(d.fee ?? 0, `The insurance in ${name}`) : 0, day: day(d.day, `The payment day of ${name}`), full: kind === 'card' && !!d.full };
+      const one: Debt = { name, kind, currency: currency(d.currency), owed: number(d.owed, `What you owe on ${name}`), rate: (number(kind === 'card' && d.full ? d.rate ?? 0 : d.rate, `The interest of ${name}`, 0, 300), Math.round(Number(d.rate ?? 0) * 1e4) / 1e4), payment: number(d.payment ?? 0, `The payment of ${name}`), fee: kind === 'loan' ? number(d.fee ?? 0, `The insurance in ${name}`) : 0, day: day(d.day, `The payment day of ${name}`), full: kind === 'card' && !!d.full };
       if (kind === 'loan' && one.owed > 0 && one.payment <= 0) fail(`The monthly payment of ${name} is missing.`);
       if (one.fee && one.fee >= one.payment) fail(`The insurance in ${name} must be less than its payment.`);
       if (d.account) one.account = String(d.account).slice(0, 80);
