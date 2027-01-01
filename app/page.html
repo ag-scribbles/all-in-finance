@@ -1273,41 +1273,47 @@ function bankMonth(m) {
   return { start: start.usd, end: end.usd, ins, outs, in: sum(ins, (x) => x[1]), out: sum(outs, (x) => x[1]), rest, now: every || m >= now };
 }
 // ---------- where the money goes: fixed, wants and debt
-const SEGMENTS = [['fixed', 'Fixed', 'Rent, bills, insurance and what you need to live', 'var(--in)'], ['wants', 'Wants', 'Eating out, shopping, travel and everything else', 'var(--out)'], ['debt', 'Debt', 'Loans, interest, and card debt you paid down', 'var(--debt)']];
-/** What was spent, in three parts. A purchase with a card counts where its category belongs, on its day. Paying the card later is not spending again: only what
- * the payments were above the purchases of the same time went to old debt. `moved` are the categories that the person put in another part. */
-function segmentsOf(entries, moved = {}) {
+const SEGMENTS = [['fixed', 'Fixed', 'Rent, bills, insurance and what you need to live', 'var(--in)'], ['wants', 'Wants', 'Eating out, shopping, travel and everything else', 'var(--out)'], ['debt', 'Debt', 'Loans, interest and credit card payments', 'var(--debt)']];
+/** What was spent, in three parts. Nothing counts twice: with `asDebt`, all that was paid to the cards is debt, and what was bought with them stays out of the parts.
+ * Without it, a purchase counts where its category belongs, and only what the payments were above the purchases of the same time is debt.
+ * `moved` are the categories that the person put in another part. */
+function segmentsOf(entries, moved = {}, asDebt = true) {
   const usual = { fixed: ['Rent', 'Housing', 'Bills and utilities', 'Insurance', 'Taxes', 'Groceries', 'Health', 'Kids and school', 'Gas and car'], debt: ['Mortgage', 'Car payment', 'Loan payment', 'Bank fees and interest'] };
-  const parts = { fixed: new Map(), wants: new Map(), debt: new Map() }; let paid = 0, bought = 0;
+  const parts = { fixed: new Map(), wants: new Map(), debt: new Map() }, withCards = new Map(); let paid = 0, bought = 0;
   for (const e of entries) {
     const way = { Spending: 1, 'Loan payment': 1, 'Money back': -1 }[e.type];
+    if (way && e.account && !e.bank) { bought += way * e.usd; withCards.set(e.category, (withCards.get(e.category) ?? 0) + way * e.usd); if (asDebt) continue; }
     if (way) {
       const to = parts[moved[e.category]] ? moved[e.category] : usual.fixed.includes(e.category) ? 'fixed' : usual.debt.includes(e.category) || e.type === 'Loan payment' ? 'debt' : 'wants', was = parts[to].get(e.category) ?? [0, []];
       parts[to].set(e.category, [was[0] + way * e.usd, [...was[1], e]]);
-      if (e.account && !e.bank) bought += way * e.usd;
     } else if (e.type === 'Not counted' && e.bank && ['Card payment', 'Between my accounts', 'Card payment or own transfer'].includes(e.category)) paid -= e.bank * e.usd;
   }
-  const old = Math.max(0, paid - Math.max(0, bought)), list = Object.keys(parts).map((key) => { const rows = [...parts[key]].map(([name, [usd, from]]) => ({ name, usd, from })); if (key === 'debt' && old >= .5) rows.push({ name: 'Credit cards', usd: old, cards: true }); rows.sort((a, b) => b.usd - a.usd); return { key, usd: Math.max(0, rows.reduce((n, r) => n + r.usd, 0)), rows }; });
+  const old = Math.max(0, paid - (asDebt ? 0 : Math.max(0, bought))), list = Object.keys(parts).map((key) => { const rows = [...parts[key]].map(([name, [usd, from]]) => ({ name, usd, from })); if (key === 'debt' && old >= .5) rows.push({ name: 'Credit cards', usd: old, cards: true }); rows.sort((a, b) => b.usd - a.usd); return { key, usd: Math.max(0, rows.reduce((n, r) => n + r.usd, 0)), rows }; });
   // Whole percentages that add up to 100.
   const total = list.reduce((n, x) => n + x.usd, 0), exact = list.map((x) => (total ? x.usd / total * 100 : 0)), pct = exact.map(Math.floor);
   for (let left = total ? 100 - pct.reduce((a, b) => a + b, 0) : 0; left > 0; left--) { const i = exact.map((x, k) => x - pct[k]).reduce((best, x, k, all) => (x > all[best] ? k : best), 0); pct[i]++; }
-  return { total, paid, bought, old, parts: list.map((x, i) => ({ ...x, pct: pct[i] })) };
+  return { total, paid, bought, old, withCards: [...withCards].sort((a, b) => b[1] - a[1]), parts: list.map((x, i) => ({ ...x, pct: pct[i] })) };
 }
-function segmentsBox(entries) {
-  const X = segmentsOf(entries, S.segments), share = (v) => { const p = v / X.total * 100; return p <= 0 ? '' : p < 1 ? 'under 1%' : `${Math.round(p)}%`; };
-  if (!X.total) return el('p', { class: 'soft' }, 'Nothing here yet.');
+let cardsAsDebt = true;
+function segmentsBox(entries, again) {
+  // Without any payment to a card, as when only card statements were uploaded, purchases count by category.
+  const pays = segmentsOf(S.entries.filter((e) => e.date)).paid >= 1, asDebt = pays && cardsAsDebt, X = segmentsOf(entries, S.segments, asDebt), share = (v) => { const p = v / X.total * 100; return p <= 0 ? '' : p < 1 ? 'under 1%' : `${Math.round(p)}%`; };
+  if (!X.total && !X.withCards.length) return el('p', { class: 'soft' }, 'Nothing here yet.');
   const open = (r, key) => {
+    const bought = X.withCards.map(([c, v]) => [catName(c), v]);
+    if (r.cards && asDebt) return sheet('Credit cards', lines([['You paid to your cards', X.paid, '', true]]), bought.length ? el('h3', { style: 'margin:22px 0 6px' }, 'What you bought with them') : null, bought.length ? lines([...bought, ['Total', X.bought, '', true]]) : null, said('Purchases are not added to the three parts, because paying the card already counts.'));
     if (r.cards) return sheet('Credit cards', lines([['You paid to your cards', X.paid], ['Purchases with your cards', -X.bought, 'Already in the three parts, by category'], ['Went to card debt from before', X.old, '', true]]), said('This is how a purchase and the payment of its card do not count twice.'));
     const from = [...r.from].sort((a, b) => b.usd - a.usd);
     sheet(catName(r.name), el('div', { class: 'soft small' }, 'Count it in'), segment(SEGMENTS.map(([k, t]) => [k, t]), key, (to) => { $('#dialog').close(); change({ do: 'segment', category: r.name, to }, `${catName(r.name)} now counts in ${SEGMENTS.find(([k]) => k === to)[1]}`); }, 'Count it in'), lines([...from.slice(0, 12).map((e) => [e.what, e.type === 'Money back' ? -e.usd : e.usd, when(e.date)]), from.length > 12 && [`${times(from.length - 12, 'more entry', 'more entries')}`, from.slice(12).reduce((n, e) => n + (e.type === 'Money back' ? -1 : 1) * e.usd, 0)], ['Total', r.usd, '', true]]));
   };
   const vague = X.parts.flatMap((p) => p.rows).filter((r) => ['Other', 'Paid or transferred', 'Sent to someone', 'Cash'].includes(r.name)).reduce((n, r) => n + Math.max(0, r.usd), 0);
-  return el('div', {}, el('div', { class: 'big num', style: 'font-size:27px' }, usd(X.total)), said('Everything you spent, with credit cards, loans and the card debt you paid down.'),
+  return el('div', {}, el('div', { class: 'big num', style: 'font-size:27px' }, usd(X.total)), said(asDebt ? 'What you paid from your money, with loans and credit card payments.' : 'Everything you spent, with credit cards, loans and the card debt you paid down.'),
+    pays ? el('div', { style: 'margin-top:14px;max-width:460px' }, el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'Count credit cards as'), segment([['debt', 'Debt, when you pay'], ['bought', 'What you bought']], asDebt ? 'debt' : 'bought', (to) => { cardsAsDebt = to === 'debt'; again(); }, 'Count credit cards as')) : null,
     el('div', { class: 'share3', role: 'img', 'aria-label': X.parts.map((p, i) => `${SEGMENTS[i][1]} ${p.pct}%`).join(', ') }, X.parts.map((p, i) => (p.usd ? el('i', { style: `flex:${p.usd / X.total} 1 0;background:${SEGMENTS[i][3]}`, title: `${SEGMENTS[i][1]}: ${p.pct}%, ${usd(p.usd)}` }) : null))),
     el('div', { class: 'parts' }, X.parts.map((p, i) => { const [key, name, about, color] = SEGMENTS[i]; return el('section', { 'aria-label': name },
       el('div', { style: 'display:flex;align-items:center;gap:8px;font-weight:650' }, el('span', { 'aria-hidden': 'true', style: `width:12px;height:12px;border-radius:4px;background:${color}` }), name), el('div', { class: 'num', style: 'display:flex;align-items:baseline;gap:9px;margin-top:2px' }, el('b', { style: 'font-size:32px;letter-spacing:-.02em' }, `${p.pct}%`), el('span', { style: 'font-weight:650' }, usd(p.usd))), said(about),
       el('div', { style: 'margin-top:8px' }, p.rows.length ? p.rows.map((r) => el('button', { type: 'button', class: 'part', onclick: () => open(r, key), 'aria-label': `${catName(r.name)}: ${usd(r.usd)}. See it or move it` }, el('span', { class: 'grow' }, `${r.cards ? '💳' : icons[r.name] ?? '•'} ${catName(r.name)}`), el('span', { class: 'soft small num' }, share(r.usd)), el('b', { class: 'num' }, usd(r.usd)))) : said('Nothing here.')),
-      key === 'debt' && X.paid >= 1 && X.bought > 0 ? el('p', { class: 'soft small', style: 'margin:10px 0 0' }, `You paid ${usd(X.paid)} to your cards. ${X.old >= .5 ? `${usd(Math.max(0, X.paid - X.old))} of it` : 'All of it'} was for purchases that are already counted by category.`) : null); })),
+      asDebt ? (key === 'debt' && X.bought >= 1 ? el('p', { class: 'soft small', style: 'margin:10px 0 0' }, `You bought ${usd(X.bought)} with your cards. That is not added to the other parts, so nothing counts twice.`) : null) : key === 'debt' && X.paid >= 1 && X.bought > 0 ? el('p', { class: 'soft small', style: 'margin:10px 0 0' }, `You paid ${usd(X.paid)} to your cards. ${X.old >= .5 ? `${usd(Math.max(0, X.paid - X.old))} of it` : 'All of it'} was for purchases that are already counted by category.`) : null); })),
     el('p', { class: 'soft small', style: 'margin:16px 0 0' }, 'Press a category to see what is in it, or to count it in another part.', vague / X.total > .1 ? ` ${share(vague)} has no clear category, and it is in ${SEGMENTS.filter(([k]) => X.parts.find((p) => p.key === k).rows.some((r) => ['Other', 'Paid or transferred', 'Sent to someone', 'Cash'].includes(r.name))).map(([, t]) => t).join(' and ')}.` : ''));
 }
 function history() {
@@ -1332,7 +1338,7 @@ function history() {
       totals.replaceChildren(tile('Income', income, null, byCategory('Income', 'Income')), tile('You spent', out, null, spent), tile('Income less spending', income - out, null, () => [lines([['Income', income], ['You spent', -out], ['Income less spending', income - out, '', true]])]));
       note.textContent = 'This is not your bank balance. Purchases on a credit card count here before you pay the card, and card payments do not.';
     }
-    parts.replaceChildren(segmentsBox(inMonth));
+    parts.replaceChildren(segmentsBox(inMonth, show));
     list.replaceChildren(...rows.slice(0, limit).map((e) => el('div', { class: 'row entry' }, el('div', { class: 'date num' }, el('span', {}, when(e.date, { month: 'short' })), el('b', {}, when(e.date, { day: 'numeric' }))), el('div', { class: 'grow' }, el('div', { class: 'name' }, e.what), el('div', { class: 'soft small' }, [catName(e.category), e.account && shortName(e.account), e.from === 'You, on the statement' || e.from === 'Statement and you' ? 'typed, and on the statement' : ''].filter(Boolean).join(' · '))), el('div', { class: 'end' }, el('div', { class: 'right num' }, el('div', { class: e.type === 'Income' || e.type === 'Money back' ? 'plus' : '', style: 'font-weight:650' }, `${e.type === 'Income' || e.type === 'Money back' ? '+' : ''}${own(e.amount, e.currency, true)}`), el('div', { class: 'soft small' }, e.type === 'Not counted' ? 'Not counted' : other(e.amount, e.currency))), el('button', { class: 'plain', 'aria-label': `Change ${e.what}`, onclick: () => editDialog(e) }, 'Change')))), rows.length > limit ? el('button', { class: 'plain', style: 'margin-top:12px', onclick: () => show(limit + 200) }, `Show more, ${rows.length - limit} left`) : '', rows.length ? '' : el('p', { class: 'soft' }, 'Nothing matches.'));
   }
   show();
