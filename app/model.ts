@@ -33,6 +33,7 @@ export type Action =
   | { do: 'toCard'; row: number; debt: string; amount: number; plan?: number | null; included?: boolean }
   | { do: 'keep'; row: number }
   | { do: 'pay'; debt: string; account: string; amount: number; currency: Currency; date: string; plan?: number | null; as?: 'planned' | 'less' | null; part?: string | null; whole?: boolean; inBank?: boolean; inOwed?: boolean }
+  | { do: 'segment'; category: string; to: string }
   | { do: 'sub'; key: string; name?: string; every?: SubEvery; ended?: string | null; no?: boolean }
   | { do: 'sort'; list: { row: number; category: string }[] }
   | { do: 'plan'; debt: string; month: number; amount: number | 'all' }
@@ -258,6 +259,11 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
     case 'once': {
       if (!onceRows(book).some((x) => x.row === a.row)) throw new Problem('That is not in Your numbers anymore.');
       return [{ sheet: 'Your numbers', cell: `D${a.row}`, value: a.count ? 'Yes' : 'No' }];
+    }
+    case 'segment': {
+      if (!['fixed', 'wants', 'debt'].includes(a.to)) throw new Problem('Pick Fixed, Wants or Debt.');
+      const notes = notesOf(book);
+      return [saveNotes({ ...notes, segments: { ...notes.segments, [textOf(a.category, 'a category').slice(0, 60)]: a.to } })];
     }
     case 'sub': {
       const notes = notesOf(book), key = textOf(a.key, 'the subscription'), was = { ...notes.subs?.[key] };
@@ -867,7 +873,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
       own: Array.from({ length: GOALS.last - GOALS.first + 1 }, (_, i) => GOALS.first + i).filter((r) => s(book.get('Goals', `A${r}`))).map((r) => ({ row: r, name: s(book.get('Goals', `A${r}`)), target: n(book.get('Goals', `B${r}`)), saved: n(book.get('Goals', `C${r}`)), currency: s(book.get('Goals', `E${r}`)), by: day(book.get('Goals', `G${r}`)), each: n(book.get('Goals', `H${r}`)) })),
     },
     left: (notesOf(book).left ?? []).flatMap((g) => { const row = g.ask && leftRow(book, g); return row ? [{ row, from: g.from, card: g.card ?? null }] : []; }),
-    entries, twins: twins(book).map((p) => ({ typed: p.typed.row, line: p.line.row, why: p.fit.why })), categories: list('A'), accounts: list('D'),
+    segments: notesOf(book).segments ?? {}, entries, twins: twins(book).map((p) => ({ typed: p.typed.row, line: p.line.row, why: p.fit.why })), categories: list('A'), accounts: list('D'),
   };
 }
 

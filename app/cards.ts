@@ -22,7 +22,7 @@ export type Pay = { id: string; debt: string; date: string; amount: number; curr
 export type Part = { name: string; currency: 'USD' | 'MXN'; amount: number; key?: string };
 export type Split = { date: string; currency: string; list: (Part & { own: number })[]; pays: string[]; gone: string[] };
 /** `checks` are the bank balances of the last days it was checked, so a month can start from one. */
-export type Notes = { checks?: { date: string; usd: number }[]; split?: Split; market?: Record<string, Holding>; pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
+export type Notes = { segments?: Record<string, string>; checks?: { date: string; usd: number }[]; split?: Split; market?: Record<string, Holding>; pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: { date: string; same: number }; left?: Left[]; subs?: Record<string, SubNote> };
 
 type Debt = { name: string; kind: string; currency: string; owed: number; rate: number };
 type Move = { debt: string; date: string; amount: number };
