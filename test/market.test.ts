@@ -110,3 +110,16 @@ test('map: the boxes fill the space, each as large as its part', () => {
   }
   assert.equal(map([5], 100, 100).length, 1);
 });
+test('market: a paycheck that added nothing is taken out, and the next ones still count', () => {
+  const today = { day: '2026-12-31' }, { store, it } = start(today), row = it().row;
+  store.change({ do: 'asset', row, amount: 4000 }); store.change({ do: 'contribution', row, salary: 52000, mine: 5, match: 4 });
+  const each = it().each, pays = store.state().upcoming.filter((u) => u.what === 'Paycheck' && u.date > '2026-12-31').map((u) => u.date), end = store.state().results.worthEnd;
+  today.day = pays[1]!; store.settle(); near(it().amount, 4000 + 2 * each); const was = store.state();
+  const s = store.change({ do: 'noAdd', row, date: pays[0]!, skip: true });
+  near(it().amount, 4000 + each); assert.equal(it().held!.checks, 1); assert.deepEqual(it().held!.days.slice(0, 2).map((d) => d.skip), [true, false]);
+  near(s.results.worth, was.results.worth - each); near(s.goals.retire.have, was.goals.retire.have - each); assert.ok(end - s.results.worthEnd >= each - 0.02 && end - s.results.worthEnd < each * 1.2);
+  near(s.results.worthParts.reduce((n, x) => n + x.usd, 0), s.results.worthEnd, 1); assert.ok(JSON.stringify(s.future) !== JSON.stringify(was.future));
+  store.change({ do: 'market', row, symbol: null, funds: three, date: '2026-12-31' }); store.prices = () => ({}); store.settle(); near(it().amount, 1000 + each);
+  store.change({ do: 'noAdd', row, date: pays[0]!, skip: false }); near(it().amount, 1000 + 2 * each); near(store.state().results.worthEnd - s.results.worthEnd, each - 3000, each * 2);
+  assert.throws(() => store.change({ do: 'noAdd', row, date: '2027-01-03', skip: true }), /no paycheck/);
+});

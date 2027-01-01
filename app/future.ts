@@ -22,7 +22,7 @@ type Money = { amount: number; currency: string };
 export type Item = Money & { date: string; what: string; kind: 'Income' | 'Bill' | 'Debt payment'; done: boolean };
 /** `months` has the twelve months of the plan: the balance each one starts with, its interest and its payment. */
 export type Debt = { name: string; kind: string; currency: string; rate: number; day: number; months: { start: number; interest: number; plan: number | 'all'; pays: number }[] };
-export type Asset = { currency: string; growth: number; each: number; retirement: boolean; investment: boolean; now: number; months: number[] };
+export type Asset = { currency: string; growth: number; each: number; retirement: boolean; investment: boolean; now: number; months: number[]; /** Paydays that add nothing. */ skip?: string[] };
 export type Facts = {
   year: number; from: string; cash: number; fx: number; monthly: string[]; pay: Every; living: Money; items: Item[]; debts: Debt[]; assets: Asset[];
   retire: { age: number; at: number; have: number; need: number; goingIn: number; growth: number };
@@ -108,7 +108,7 @@ function follow(f: Facts, c: Case, w: Wishes, target: number, cost: number, earl
     spendUntil(after);
     const paychecks = fixed.filter((x) => x.income && x.date >= start && x.date < after).length;
     for (const a of assets) {
-      const each = usd(a.each, a.currency), grows = a.growth + c.growth - f.retire.growth, checks = m < 12 ? f.items.filter((x) => x.what === 'Paycheck' && x.date >= f.from && x.date >= start && x.date < after).length : Math.min(paychecks, 3);
+      const each = usd(a.each, a.currency), grows = a.growth + c.growth - f.retire.growth, checks = m < 12 ? f.items.filter((x) => x.what === 'Paycheck' && x.date >= f.from && x.date >= start && x.date < after && !a.skip?.includes(x.date)).length : Math.min(paychecks, 3);
       if (a.retirement || a.investment) a.value = a.value * (1 + grows) ** (1 / 12) + (m < 12 ? checks : PAY[f.pay].perMonth) * each;
       else if (m < 12) a.value = usd(a.months[m]! * (a.currency === 'MXN' ? f.fx : 1), a.currency);
       else if (a.sold) a.value = a.months[m % 12]!;

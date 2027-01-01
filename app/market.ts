@@ -8,8 +8,8 @@ import { Problem } from './problem.ts';
 export type Prices = Record<string, Record<string, number>>;
 /** One of the funds of an account. Without a symbol it keeps its amount, like a stable value fund or cash. */
 export type Fund = { name: string; symbol?: string; shares?: number; amount: number };
-/** What an account holds: one symbol, or `funds`, whose amounts add up to the base. `base` is the last amount the person gave, and `wrote` the one the app put in the workbook. */
-export type Holding = { symbol?: string; shares?: number; funds?: Fund[]; base: { amount: number; date: string }; wrote?: number; pay?: { salary: number; mine: number; match: number } };
+/** What an account holds: one symbol, or `funds`, whose amounts add up to the base. `base` is the last amount the person gave, `wrote` the one the app put in the workbook, and `skip` the paydays that added nothing. */
+export type Holding = { symbol?: string; shares?: number; funds?: Fund[]; base: { amount: number; date: string }; wrote?: number; pay?: { salary: number; mine: number; match: number }; skip?: string[] };
 
 const SITE = 'https://www.alphavantage.co/query', AGAIN = 4 * 3600_000, PAUSE = 1300;
 export const SYMBOL = /^[A-Z][A-Z0-9.\-]{0,9}$/;
@@ -38,13 +38,13 @@ export function closeOn(prices: Prices, symbol: string, date: string): { date: s
 export function worthOn(h: Holding, each: number, paydays: string[], prices: Prices, today: string, split = '9999'): { amount: number; later: number; added: number; checks: number; market: number; price: number | null; funds: { name: string; symbol: string | null; shares: number | null; amount: number }[] } {
   if (h.funds?.length) {
     // Each paycheck buys the funds in the same parts as the balance.
-    const whole = h.funds.reduce((n, f) => n + f.amount, 0), parts = h.funds.map((f) => worthOn({ ...(f.symbol ? { symbol: f.symbol } : {}), ...(f.shares ? { shares: f.shares } : {}), base: { amount: f.amount, date: h.base.date } }, whole ? each * f.amount / whole : 0, paydays, prices, today, split));
+    const whole = h.funds.reduce((n, f) => n + f.amount, 0), parts = h.funds.map((f) => worthOn({ ...(f.symbol ? { symbol: f.symbol } : {}), ...(f.shares ? { shares: f.shares } : {}), ...(h.skip ? { skip: h.skip } : {}), base: { amount: f.amount, date: h.base.date } }, whole ? each * f.amount / whole : 0, paydays, prices, today, split));
     const sum = (k: 'amount' | 'later') => round(parts.reduce((n, p) => n + p[k], 0)), added = round(each * parts[0]!.checks), amount = sum('amount'), later = sum('later');
     return { amount, later, added, checks: parts[0]!.checks, market: round(amount + later - added - h.base.amount), price: null, funds: h.funds.map((f, i) => ({ name: f.name, symbol: f.symbol ?? null, shares: f.shares ?? null, amount: round(parts[i]!.amount + parts[i]!.later) })) };
   }
   const now = h.symbol ? closeOn(prices, h.symbol, today) : null, start = h.symbol ? closeOn(prices, h.symbol, h.base.date) : null;
   const grew = (date: string): number => { const then = now && closeOn(prices, h.symbol!, date); return then ? now.price / then.price : 1; };
-  const paid = paydays.filter((d) => d > h.base.date && d <= today), sum = (list: string[]) => list.reduce((n, d) => n + each * grew(d), 0);
+  const paid = paydays.filter((d) => d > h.base.date && d <= today && !h.skip?.includes(d)), sum = (list: string[]) => list.reduce((n, d) => n + each * grew(d), 0);
   const base = h.shares && now && now.date >= h.base.date ? h.shares * now.price : start && now ? h.base.amount * (now.price / start.price) : h.base.amount;
   const later = sum(paid.filter((d) => d >= split)), amount = base + sum(paid.filter((d) => d < split)), added = each * paid.length;
   return { amount: round(amount), later: round(later), added: round(added), checks: paid.length, market: round(amount + later - added - h.base.amount), price: now?.price ?? null, funds: [] };
