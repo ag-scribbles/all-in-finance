@@ -425,6 +425,12 @@ function ring() {
     el('div', { class: 'ring' }, svg('svg', { viewBox: '0 0 236 236', 'aria-hidden': 'true' }, svg('circle', { cx: 118, cy: 118, r: R, stroke: 'var(--hero-track)' }), arc), el('div', {}, whyNumber(el('b', { class: 'num', style: `font-size:${usd(Math.abs(left)).length > 8 ? 25 : usd(Math.abs(left)).length > 6 ? 32 : usd(Math.abs(left)).length > 5 ? 38 : 46}px` }, usd(Math.abs(left))), left < 0 ? 'Over your limit this week' : 'Left to spend this week', whyWeek), el('span', { class: 'soft num' }, second(Math.abs(left))))),
     el('div', { style: 'font-weight:650' }, state[0]), el('div', { class: 'soft small num' }, left > 0 ? `${days > 1 ? `About ${usd(left / days)} a day until ${when(to, { weekday: 'long' })}.` : 'Your new week starts tomorrow.'} You spent ${usd(spent)} of ${usd(limit)}.` : `You spent ${usd(spent)} of ${usd(limit)}.`), weekSplit(), weekNote()].filter(Boolean));
 }
+const isBank = (account) => !!account && !isCard(account) && !/^cash$/i.test(account);
+/** For an entry of the day of the last bank balance, or before it: the balance may have it already. `state.inBank` is the answer, and without one, `usual`. */
+function bankQuestion(account, date, state, usual, changed) {
+  if (!isBank(account) || !date || date > S.balance.date) return null;
+  return el('label', { class: 'switch', style: 'border:0;padding:10px 0 0' }, el('input', { type: 'checkbox', checked: state.inBank ?? usual(date), onchange: (e) => { state.inBank = e.target.checked; changed?.(); } }), el('span', {}, `The balance you checked on ${when(S.balance.date)} already had this`, el('span', { class: 'soft small', style: 'display:block' }, 'Turn it off if the money left or came in after that. Then your bank changes.')));
+}
 /** How much of this week's spending left the bank, and how much waits for a card's bill. */
 const isCard = (account) => S.cards.some((c) => c.account === account) || /credit|\bcard\b|tarjeta/i.test(account);
 function weekPaid() {
@@ -453,12 +459,14 @@ function quickAdd() {
   const box = card('w7'), spendable = ['Groceries', 'Eating out', 'Gas and car', 'Shopping', 'Food delivery', 'Subscriptions', 'Health', 'Gifts'], earned = ['Salary', 'Bonus', 'Other income'];
   const amount = el('input', { ...amountInput(draft.amount), id: 'amount', 'aria-label': 'Amount', oninput: () => { draft.amount = amount.value; hint(); } });
   const what = el('input', { placeholder: 'What for? (optional)', 'aria-label': 'What for', value: draft.what ?? '', oninput: () => { draft.what = what.value; } });
-  const [dateLabel, date] = field('Date', { type: 'date', value: draft.date ?? S.today, max: S.today, onchange: () => { draft.date = date.value; hint(); } });
+  const [dateLabel, date] = field('Date', { type: 'date', value: draft.date ?? S.today, max: S.today, onchange: () => { draft.date = date.value; draft.inBank = undefined; askBank(); hint(); } });
   const usual = localStorage.getItem('account'); // The last one that was picked.
   if (draft.account === undefined && S.accounts.includes(usual)) draft.account = usual;
-  const [accountLabel, account] = field('Paid with or received in', { onchange: () => { draft.account = account.value; localStorage.setItem('account', draft.account); hint(); } }, ['', ...S.accounts].map((a) => el('option', { value: a, selected: a === draft.account }, a || 'Pick it, to update its balance')));
+  const [accountLabel, account] = field('Paid with or received in', { onchange: () => { draft.account = account.value; localStorage.setItem('account', draft.account); draft.inBank = undefined; askBank(); hint(); } }, ['', ...S.accounts].map((a) => el('option', { value: a, selected: a === draft.account }, a || 'Pick it, to update its balance')));
+  const inBalance = el('div'), early = (d) => d < S.balance.date, told = () => isBank(draft.account) && (draft.date ?? S.today) <= S.balance.date ? draft.inBank ?? early(draft.date ?? S.today) : undefined;
   const line = el('div', { class: 'soft small num', style: 'min-height:21px' }), chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Category' });
   const button = el('button', { class: 'main', style: 'width:100%;margin-top:16px;font-size:17px' }, 'Add');
+  const askBank = () => inBalance.replaceChildren(bankQuestion(draft.account, draft.date ?? S.today, draft, early, hint) ?? '');
   function hint() {
     const v = readNumber(amount.value);
     if (!(v > 0)) { line.textContent = 'Type an amount, then press Add.'; return; }
@@ -466,7 +474,7 @@ function quickAdd() {
     line.textContent = `${S.both ? `That is ${other(v, draft.currency)}.` : ''}${draft.type === 'Spending' && inWeek ? ` You would have ${usd(S.week.limit - S.week.spent - dollars)} left this week.` : ''}`;
     if (draft.type === 'Spending' && draft.account) {
       const c = S.cards.find((x) => x.account === draft.account);
-      line.textContent += c?.next ? ` It stays in your bank until about ${when(c.next.due)}, when the ${c.debt} bill is due.` : isCard(draft.account) ? ' You pay it later, with that card’s bill.' : ' It leaves your bank now.';
+      line.textContent += c?.next ? ` It stays in your bank until about ${when(c.next.due)}, when the ${c.debt} bill is due.` : isCard(draft.account) ? ' You pay it later, with that card’s bill.' : !isBank(draft.account) ? '' : told() ? ' Your bank stays the same, because its balance already had this.' : ' It leaves your bank now.';
     }
   }
   function drawChips() {
@@ -476,12 +484,12 @@ function quickAdd() {
   }
   const form = el('form', { onsubmit: async (e) => {
     e.preventDefault();
-    const v = readNumber(amount.value), sent = { ...draft };
+    const v = readNumber(amount.value), sent = { ...draft }, inBank = told();
     if (!(v > 0)) { amount.focus(); return toast('Type an amount first.'); }
     if (button.disabled) return;
     button.disabled = true;
     const saved = await act(async () => {
-      S = await ask('change', { do: 'add', date: sent.date ?? S.today, what: sent.what || sent.category, type: sent.type, category: sent.category, account: sent.account ?? '', amount: v, currency: sent.currency });
+      S = await ask('change', { do: 'add', date: sent.date ?? S.today, what: sent.what || sent.category, type: sent.type, category: sent.category, account: sent.account ?? '', amount: v, currency: sent.currency, inBank });
       draft = { type: sent.type, currency: sent.currency, category: sent.category, account: sent.account };
       draw(); toast(`${sent.type === 'Income' ? 'Earned' : 'Spent'} ${own(v, sent.currency, true)} added`, true);
     });
@@ -489,9 +497,9 @@ function quickAdd() {
     if (saved) { $('#amount')?.focus(); askAboutNew(); }
   } },
     el('div', { style: 'display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap' }, segment([['Spending', 'Spent'], ['Income', 'Earned'], ...payChoice()], draft.type, (t) => { if (t === 'Pay') { draft = { ...draft, type: t, was: draft.category }; return draw(); } draft.type = t; draft.category = t === 'Income' ? 'Salary' : 'Groceries'; drawChips(); hint(); }, 'Spent or earned'), currencyPick(draft.currency, (c) => { draft.currency = c; hint(); })),
-    el('div', { class: 'amount' }, el('span', { 'aria-hidden': 'true' }, '$'), amount), line, chips, what, el('div', { class: 'fields', style: 'margin-top:12px' }, dateLabel, accountLabel), button);
+    el('div', { class: 'amount' }, el('span', { 'aria-hidden': 'true' }, '$'), amount), line, chips, what, el('div', { class: 'fields', style: 'margin-top:12px' }, dateLabel, accountLabel), inBalance, button);
   box.append(el('h2', {}, 'Add money in or out'), form);
-  drawChips(); hint();
+  drawChips(); askBank(); hint();
   return box;
 }
 // ---------- pay a debt or an installment
@@ -1253,7 +1261,7 @@ function bankMonth(m) {
   const began = (x) => {
     if (banks.length && banks.every((b) => b.starts[x] !== undefined)) return { usd: sum(banks, (b) => toUsd(b.starts[x], b.currency)), read: true };
     const check = (S.balance.checks ?? []).filter((c) => c.date < `${x}-01`).at(-1);
-    return check ? { usd: check.usd + sum(entries.filter((e) => e.date > check.date && e.date < `${x}-01`), (e) => e.bank * e.usd) } : null;
+    return check ? { usd: check.usd + sum(entries.filter((e) => (e.date > check.date || e.since) && e.date < `${x}-01`), (e) => e.bank * e.usd) } : null;
   };
   const every = m === 'all', start = every ? (banks.length ? { usd: sum(banks, (b) => toUsd(b.starts[b.from.slice(0, 7)], b.currency)), read: true } : null) : began(m);
   const end = every || m >= now ? { usd: S.balance.usd } : began(next(m));
@@ -1345,10 +1353,14 @@ function history() {
   return [card('', el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px' }, el('h2', { style: 'margin:0' }, 'Where your money goes'), el('div', { style: 'width:190px' }, picks[0][0])), parts, S.hasReport ? el('p', { class: 'small', style: 'margin:18px 0 0' }, phone ? el('button', { class: 'link', onclick: openReport }, 'Open the weekly report') : el('a', { href: '/report', target: '_blank', style: 'color:var(--accent);font-weight:650' }, 'Open the weekly report')) : null), standsOut(), card('', totals, note, el('div', { class: 'fields' }, searchLabel, monthLabel), el('label', { class: 'switch', style: 'border:0' }, moved, el('span', {}, 'Also show card payments and transfers')), list)];
 }
 function editDialog(e) {
-  const [a, what] = field('What for', { required: true, value: e.what }), [b, amount] = field(`Amount${inWord(e.currency)}`, amountInput(e.amount)), [c, date] = field('Date', { type: 'date', required: true, value: e.date });
+  const [a, what] = field('What for', { required: true, value: e.what }), [b, amount] = field(`Amount${inWord(e.currency)}`, amountInput(e.amount)), [c, date] = field('Date', { type: 'date', required: true, value: e.date, onchange: () => showBank() });
+  // The account of a statement line is known. One that was typed may be wrong.
+  const canMove = ['App', 'Screenshot'].includes(e.from), [g, account] = field('Paid with or received in', { onchange: () => { told.inBank = undefined; showBank(); } }, [...new Set(['', e.account, ...S.accounts])].map((x) => el('option', { value: x, selected: x === e.account }, x ? shortName(x) : 'Not picked')));
+  const told = {}, inBalance = el('div'), at = () => (canMove ? account.value : e.account), usual = (day) => (isBank(e.account) && day === e.date ? !e.since : day < S.balance.date), showBank = () => inBalance.replaceChildren(e.type === 'Not counted' || e.from.startsWith('Pay ') ? '' : bankQuestion(at(), date.value, told, usual) ?? '');
+  showBank();
   const [d, type] = field('Type', {}, ['Income', 'Spending', 'Money back', 'Loan payment', 'Not counted'].map((t) => el('option', { selected: t === e.type }, t))), [f, category] = field('Category', {}, [...new Set([e.category, ...pickable()])].map((t) => el('option', { value: t, selected: t === e.category }, catName(t))));
-  popup('Change entry', [a, el('div', { class: 'fields' }, b, c), el('div', { class: 'fields' }, d, f), el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'delete', row: e.row }, 'Entry removed'); } }, 'Remove this entry'), e.type === 'Spending' && !S.cards.some((c) => c.account && c.account === e.account) && S.debts.some((d) => d.kind === 'Card') ? el('button', { type: 'button', class: 'link', style: 'justify-self:start', onclick: () => { $('#dialog').close(); toCardDialog(e, null); } }, 'It paid a card') : null, e.from === 'You, on the statement' ? el('div', { class: 'soft small' }, 'This was joined to a statement line with the same amount. ', el('button', { type: 'button', class: 'link', onclick: () => { $('#dialog').close(); act(async () => { S = await ask('change', { do: 'unmatch', row: e.row }); draw(); toast('Both count now'); }); } }, 'They are two different ones')) : null].filter(Boolean), 'Save',
-    saveAnd(() => ({ do: 'edit', row: e.row, what: what.value, amount: readNumber(amount.value), currency: e.currency, date: date.value, type: type.value, category: category.value }), 'Entry changed'));
+  popup('Change entry', [a, el('div', { class: 'fields' }, b, c), el('div', { class: 'fields' }, d, f), canMove ? g : null, inBalance, el('button', { type: 'button', class: 'link', style: 'color:var(--bad);justify-self:start', onclick: () => { $('#dialog').close(); change({ do: 'delete', row: e.row }, 'Entry removed'); } }, 'Remove this entry'), e.type === 'Spending' && !S.cards.some((c) => c.account && c.account === e.account) && S.debts.some((d) => d.kind === 'Card') ? el('button', { type: 'button', class: 'link', style: 'justify-self:start', onclick: () => { $('#dialog').close(); toCardDialog(e, null); } }, 'It paid a card') : null, e.from === 'You, on the statement' ? el('div', { class: 'soft small' }, 'This was joined to a statement line with the same amount. ', el('button', { type: 'button', class: 'link', onclick: () => { $('#dialog').close(); act(async () => { S = await ask('change', { do: 'unmatch', row: e.row }); draw(); toast('Both count now'); }); } }, 'They are two different ones')) : null].filter(Boolean), 'Save',
+    saveAnd(() => ({ do: 'edit', row: e.row, what: what.value, amount: readNumber(amount.value), currency: e.currency, date: date.value, type: type.value, category: category.value, ...(canMove ? { account: account.value } : {}), ...(inBalance.querySelector('input') ? { inBank: inBalance.querySelector('input').checked } : {}) }), 'Entry changed'));
 }
 
 /** What a person may want to know about their last months. */

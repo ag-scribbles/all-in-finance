@@ -97,6 +97,29 @@ test('stores: sorting is one save, and adds the new category to the list', () =>
 const payments = () => { const { store } = open(); store.settle(); store.change({ do: 'card', debt: 'Gold card', account: 'MX - Card', closes: 3, due: 25 }); const owed = () => store.state().debts.find((d) => d.name === 'Gold card')!.owed; return { store, owed, now: store.state().balance.amount, fx: store.state().fx }; };
 const down = (amount: number) => ({ do: 'balance' as const, amount, paid: [], notPaid: [] });
 
+test('live: a debit purchase reaches the bank after another one of that day is removed, and an earlier one when the person says so', () => {
+  const { store } = open(); store.settle();
+  const bank = () => store.state().balance.amount, day = store.state().today, A = 'US - Sample Bank checking', last = () => store.state().entries.at(-1)!, edit = (more: object) => { const e = last(); store.change({ do: 'edit', row: e.row, date: e.date!, what: e.what, type: 'Spending', category: e.category, amount: e.amount, currency: 'USD', ...more }); };
+  store.change(buy('Lamp', A, 40)); store.change(down(500)); near(bank(), 500);
+  store.change({ do: 'delete', row: last().row }); near(bank(), 500); // The balance was checked after it.
+  store.change(buy('Lamp', A, 40)); near(bank(), 460); // The same purchase again is new.
+  const early = new Date(Date.parse(day) - 2 * 864e5).toISOString().slice(0, 10);
+  store.change({ ...buy('Rug', A, 30), date: early }); near(bank(), 460); assert.equal(last().since, false);
+  edit({ inBank: false }); near(bank(), 430); assert.equal(last().since, true);
+  edit({ amount: 50 }); near(bank(), 410); // It is still one that the balance did not have.
+  edit({ account: 'MX - Sample card' }); near(bank(), 460);
+  edit({ account: A, inBank: false }); near(bank(), 410);
+  store.change({ do: 'delete', row: last().row }); near(bank(), 460);
+  store.change({ ...buy('Vase', A, 20), inBank: true }); near(bank(), 460);
+  store.change({ ...buy('Pan', A, 15), date: early, inBank: false }); near(bank(), 445);
+  store.change(down(445)); near(bank(), 445); // A new balance has them all.
+});
+test('live: a card purchase counts after another one of that day is removed', () => {
+  const { store, owed } = payments(), card = 'MX - Card';
+  store.change(buy('Lamp', card, 360, { currency: 'MXN' })); store.change({ do: 'owed', debt: 'Gold card', amount: 20000 });
+  store.change({ do: 'delete', row: store.state().entries.at(-1)!.row }); near(owed(), 20000);
+  store.change(buy('Vase', card, 50, { currency: 'MXN' })); near(owed(), 20050);
+});
 test('left: money that leaves the bank is spending, less what the entries say', () => {
   const { store, now } = payments(), spent = store.state().week.spent;
   store.change(buy('Lamp', 'US - Bank', 40));

@@ -20,8 +20,8 @@ export type Edit = { sheet: string; cell: string; value: Value };
 type Currency = 'USD' | 'MXN';
 
 export type Action =
-  | { do: 'add'; date: string; what: string; type: 'Income' | 'Spending' | 'Money back'; category: string; account: string; amount: number; currency: Currency }
-  | { do: 'edit'; row: number; date: string; what: string; type: string; category: string; amount: number; currency: Currency }
+  | { do: 'add'; date: string; what: string; type: 'Income' | 'Spending' | 'Money back'; category: string; account: string; amount: number; currency: Currency; inBank?: boolean }
+  | { do: 'edit'; row: number; date: string; what: string; type: string; category: string; amount: number; currency: Currency; account?: string; inBank?: boolean }
   | { do: 'delete'; row: number }
   | { do: 'same' | 'different'; typed: number; line: number }
   | { do: 'unmatch'; row: number }
@@ -170,17 +170,24 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
   const fx = n(book.value('fx')), now = toSerial(today);
   const inCash = (usd: number) => (book.value('cash_now_cur') === 'MXN' ? usd * fx : usd);
   switch (a.do) {
-    case 'add':
+    case 'add': {
       if (!['Income', 'Spending', 'Money back'].includes(a.type)) throw new Problem('Pick spent or earned.');
-      return newEntry(nextEntry(book), { date: dateOf(a.date), what: textOf(a.what || a.category, 'what it was for'), type: a.type, category: textOf(a.category, 'a category'), account: String(a.account ?? '').slice(0, 80), amount: amountOf(a.amount), currency: currencyOf(a.currency), rate: fx, from: 'App' });
+      const row = nextEntry(book), made = { date: dateOf(a.date), what: textOf(a.what || a.category, 'what it was for'), type: a.type, category: textOf(a.category, 'a category'), account: String(a.account ?? '').slice(0, 80), amount: amountOf(a.amount), currency: currencyOf(a.currency), rate: fx, from: 'App' };
+      const notes = notesOf(book), next = rebank(book, notes, null, [made], a.inBank);
+      return [...newEntry(row, made), ...(next === notes ? [] : [saveNotes(next)])];
+    }
     case 'edit': {
       if (!entryRows(book).includes(a.row)) throw new Problem('That entry is not there anymore.');
       const made = payOf(book, a.row);
       if (made && (Math.abs(made.amount - a.amount) >= 0.005 || made.currency !== a.currency || made.date !== a.date || a.what !== s(book.get(ENTRIES, `B${a.row}`)) || a.type !== s(book.get(ENTRIES, `C${a.row}`)) || a.category !== s(book.get(ENTRIES, `D${a.row}`)))) throw new Problem('This is a payment, and it changed your balances. Remove it here, then press Pay in Today with the right numbers.');
       if (!['Income', 'Spending', 'Money back', 'Loan payment', 'Not counted'].includes(a.type)) throw new Problem('Pick a type.');
       const values: [string, Value][] = [['A', dateOf(a.date)], ['B', textOf(a.what, 'what it was for')], ['C', a.type], ['D', textOf(a.category, 'a category')], ['F', amountOf(a.amount)], ['G', currencyOf(a.currency)]];
-      const edits: Edit[] = values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value })), notes = notesOf(book), gap = notes.left?.find((g) => g.id === s(book.get(ENTRIES, `N${a.row}`)));
-      if (!gap) return edits;
+      const before = cardEntry(book, a.row), account = a.account !== undefined && ['App', 'Screenshot'].includes(before.from) ? String(a.account).slice(0, 80) : before.account;
+      if (account !== before.account) values.push(['E', account]);
+      const after = { ...before, day: dateOf(a.date), what: textOf(a.what, 'what it was for'), type: a.type, category: textOf(a.category, 'a category'), account, amount: amountOf(a.amount), currency: currencyOf(a.currency) };
+      const old = notesOf(book), notes = recard(book, rebank(book, old, before, [{ ...after, date: after.day }], a.inBank), before, after);
+      const edits: Edit[] = values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value })), gap = notes.left?.find((g) => g.id === s(book.get(ENTRIES, `N${a.row}`)));
+      if (!gap) return [...edits, ...(notes === old ? [] : [saveNotes(notes)])];
       // Named by the person. With another amount, date or type it is theirs, and later lines do not change it.
       const was = cardEntry(book, a.row), own = Math.abs(was.amount - a.amount) >= 0.005 || was.day !== dateOf(a.date) || a.type !== 'Spending' || was.currency !== a.currency;
       return [...edits, ...(own ? [{ sheet: ENTRIES, cell: `N${a.row}`, value: 'App' }] : []), saveNotes({ ...notes, left: notes.left!.flatMap(({ ask, ...g }) => (g.id !== gap.id ? [{ ...g, ...(ask ? { ask } : {}) }] : own ? [] : [g])) })];
@@ -189,13 +196,15 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       const made = payOf(book, a.row);
       if (made) return takeBack(book, a.row, made);
       const id = s(book.get(ENTRIES, `O${a.row}`)); // Without the note, the next reading of the statements would add it again.
-      return [...dropEntry(book, a.row), ...(id ? [note(book, REMOVED, id)] : [])];
+      const was = cardEntry(book, a.row), old = notesOf(book), notes = recard(book, rebank(book, old, was, []), was, null);
+      return [...dropEntry(book, a.row), ...(id ? [note(book, REMOVED, id)] : []), ...(notes === old ? [] : [saveNotes(notes)])];
     }
     case 'same': {
       // The bank knows the date, the amount and the account. The person knows what it was.
       const { typed, line } = twin(book, a.typed, a.line), row = line.row - (line.row > typed.row ? 1 : 0);
       const values: [string, Value][] = [['B', typed.what], ['C', typed.type], ['D', typed.category], ['N', ANSWERED]];
-      return [...dropEntry(book, typed.row), ...values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${row}`, value }))];
+      const before = cardEntry(book, typed.row), after = cardEntry(book, line.row), old = notesOf(book), notes = rebank(book, old, before, [{ ...after, date: after.day, what: typed.what }]);
+      return [...dropEntry(book, typed.row), ...values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${row}`, value })), ...(notes === old ? [] : [saveNotes(notes)])];
     }
     case 'different': { const { typed, line } = twin(book, a.typed, a.line); return [note(book, DIFFERENT, pairKey(typed, line.id))]; }
     case 'unmatch': {
@@ -249,7 +258,9 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
         notes = { ...notes, left: [...(notes.left ?? []).filter((g) => g.id !== gap.id), gap].slice(-20) };
       }
       // The same day keeps one balance, the last one.
-      edits.push(saveNotes({ ...notes, checks: (notes.checks ?? []).filter((c) => c.date !== today), bank: { date: today, same: inBalance(book, notes, now) } }));
+      // What was added later about the days of the last balance belongs to those days.
+      const before = toDate(n(book.value('cash_date'))), missed = round(bankNow(book).since.filter((x) => x.date <= before).reduce((sum, x) => sum + x.amount, 0) / (currency === 'MXN' ? fx : 1));
+      edits.push(saveNotes({ ...notes, checks: (notes.checks ?? []).filter((c) => c.date !== today).map((c) => (missed && c.date === before ? { ...c, usd: round(c.usd + missed) } : c)), bank: bankDay(book, notes, now) }));
       return edits;
     }
     case 'number': {
@@ -301,6 +312,7 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       else edits.push(...[['B', paid.what], ['C', paid.type], ['D', paid.category], ...(e.typed && from !== JOINED && from !== ANSWERED ? [['N', paid.from]] : [])].map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value: value! })));
       if (e.typed && sameDay && a.included) notes = { ...notes, cards: notes.cards.map((c) => (c === card ? { ...c, balance: { ...c.balance!, same: c.balance!.same + 1 } } : c)) };
       if (whole && gap) notes = { ...notes, left: notes.left!.filter((g) => g !== gap) };
+      notes = rebank(book, notes, e, [{ ...paid }, ...(whole ? [] : [{ ...e, date: e.day, amount: round(e.amount - amount) }])]);
       return [...edits, saveNotes(notes)];
     }
     case 'pay': return payEdits(book, a, today, read);
@@ -463,7 +475,8 @@ function payEdits(book: Workbook, a: Extract<Action, { do: 'pay' }>, today: stri
 }
 /** Removes a payment, with all that it changed. A balance that was checked after it stays. */
 function takeBack(book: Workbook, row: number, made: Pay): Edit[] {
-  let notes = notesOf(book);
+  const was = cardEntry(book, row);
+  let notes = recard(book, rebank(book, notesOf(book), was, []), was, null);
   const edits = [...dropEntry(book, row)];
   if (made.bank && toDate(n(book.value('cash_date'))) === made.base) edits.push(named(book, 'cash_now', round(n(book.value('cash_now')) + made.bank)));
   for (const [sheet, cell, was, now] of made.back) if (book.get(sheet, cell) === now) edits.push({ sheet, cell, value: was });
@@ -494,7 +507,7 @@ const leftRow = (book: Workbook, g: Left): number | undefined => entryRows(book)
 /** What the entries of the bank accounts say about those days: money out, less money in. One typed on the last day is new, or was in the balance already. */
 function explained(book: Workbook, notes: Notes, g: Left): number {
   const from = toSerial(g.from), to = toSerial(g.to), inBank = bankEntry(notes), peso = book.value('cash_now_cur') === 'MXN', fx = n(book.value('fx'));
-  return round(entryRows(book).map((r) => cardEntry(book, r)).filter((e) => (e.day > from || from === to) && (e.day < to || (e.day === to && !e.typed)) && e.day >= from && inBank(e))
+  return round(entryRows(book).map((r) => cardEntry(book, r)).filter((e) => (e.day > from || from === to) && (e.day < to || (e.day === to && !e.typed)) && e.day >= from && inBank(e) && !notes.bank?.late?.includes(bankKey(e)))
     .reduce((sum, e) => sum + throughBank(e) * (peso ? (e.currency === 'MXN' ? e.amount : e.amount * fx) : e.usd), 0));
 }
 /** 1 for money out of the bank, −1 for money in, and 0 for what stays between the person's accounts. */
@@ -555,8 +568,8 @@ export function settleEdits(book: Workbook, read: Read[], today: string, prices:
   if (moved.length) return moved;
   const debts = debtsOf(book), edits: Edit[] = [], cards = cardState(book, read, today), base = n(book.value('cash_date'));
   let notes = notesOf(book);
-  const old = notes.bank && toSerial(notes.bank.date) === base;
-  if (!old && base) notes = { ...notes, bank: { date: toDate(base), same: inBalance(book, notes, base) } };
+  const old = notes.bank?.has && toSerial(notes.bank.date) === base;
+  if (!old && base) notes = { ...notes, bank: bankDay(book, notes, base, notes.bank && toSerial(notes.bank.date) === base ? notes.bank.same : Infinity) };
   const start = cards.filter((c) => !notes.cards.find((x) => x.debt === c.debt)?.balance);
   if (start.length) {
     const typed = entryRows(book).map((r) => cardEntry(book, r)).filter((e) => e.typed && e.day === toSerial(today));
@@ -582,8 +595,41 @@ const bankEntry = (notes: Notes) => {
   const cards = new Set(notes.cards.map((c) => c.account));
   return (e: CardEntry): boolean => !!e.account && !cards.has(e.account) && !/^cash$/i.test(e.account) && !/credit card|charge card|\bcard$/i.test(e.account);
 };
-/** The purchases of the day of a balance that it already has, because they were typed before it. */
-const inBalance = (book: Workbook, notes: Notes, base: number): number => entryRows(book).map((r) => cardEntry(book, r)).filter((e) => e.day === base && e.typed && bankEntry(notes)(e)).length;
+/** One entry, as the notes of the bank balance name it. */
+const bankKey = (e: { day: number; what: string; account: string; amount: number; currency: string }): string => [e.day, e.account, e.what, round(e.amount), e.currency].join('|');
+const without = (list: string[] = [], key: string): string[] => { const i = list.indexOf(key); return i < 0 ? list : list.filter((_, k) => k !== i); };
+/** A balance and the entries of its day that it already has, because they were typed before it. */
+function bankDay(book: Workbook, notes: Notes, base: number, first = Infinity): NonNullable<Notes['bank']> {
+  const has = entryRows(book).map((r) => cardEntry(book, r)).filter((e) => e.day === base && e.typed && bankEntry(notes)(e)).slice(0, first).map(bankKey);
+  return { date: toDate(base), same: has.length, has };
+}
+/** An entry that was added, changed or removed (`was` or `now` empty). The balance keeps what it had of it, unless the person says whether it has it.
+ * One of a day before the balance is in it already, and one of the same day is new. */
+function rebank(book: Workbook, notes: Notes, was: CardEntry | null, now: { date: number; what: string; account: string; amount: number; currency: string }[], told?: boolean): Notes {
+  const base = n(book.value('cash_date')), isBank = bankEntry(notes), bank = notes.bank;
+  if (!bank?.has || toSerial(bank.date) !== base) return notes;
+  const old = was && isBank(was) ? bankKey(was) : '', had = !!old && bank.has.includes(old), wasLate = !!old && !!bank.late?.includes(old);
+  let has = old ? without(bank.has, old) : bank.has, late = old ? without(bank.late, old) : bank.late ?? [];
+  for (const x of now) {
+    const e = { ...x, day: x.date }, key = bankKey(e);
+    if (!isBank(e as unknown as CardEntry)) continue;
+    if (e.day === base && (told ?? had)) has = [...has, key];
+    if (e.day < base && !(told ?? !wasLate)) late = [...late, key];
+  }
+  const same = (x: string[], y: string[]) => x.length === y.length && x.every((v, i) => v === y[i]);
+  return same(has, bank.has) && same(late, bank.late ?? []) ? notes : { ...notes, bank: { date: bank.date, same: has.length, has, ...(late.length ? { late: late.slice(-60) } : {}) } };
+}
+/** The same for a card: its balance counts how many entries of its day it has, so one that leaves that day is taken off. */
+function recard(book: Workbook, notes: Notes, was: CardEntry, now: CardEntry | null): Notes {
+  const on = (e: CardEntry | null) => { const debt = e?.typed ? cardOf(book, e) : undefined, c = notes.cards.find((x) => x.debt === debt); return e && c?.balance && toSerial(c.balance.date) === e.day ? c.debt : undefined; };
+  const from = on(was), to = on(now);
+  if (from === to) return notes;
+  const place = (debt: string, day: number) => entryRows(book).filter((r) => r < was.row).map((r) => cardEntry(book, r)).filter((e) => e.typed && e.day === day && cardOf(book, e) === debt).length;
+  return { ...notes, cards: notes.cards.map((c) => {
+    const by = c.debt === from ? -1 : c.debt === to ? 1 : 0;
+    return by && c.balance && place(c.debt, toSerial(c.balance.date)) < c.balance.same ? { ...c, balance: { ...c.balance, same: c.balance.same + by } } : c;
+  }) };
+}
 
 /** The accounts the person gave for the balance, checked. */
 function partsOf(book: Workbook, parts: Part[]) {
@@ -625,8 +671,11 @@ function bankWay(e: CardEntry, inBank: (e: CardEntry) => boolean): number {
 
 /** The money in the bank now: the last balance, with what the accounts paid and received since. */
 function bankNow(book: Workbook) {
-  const notes = notesOf(book), fx = n(book.value('fx')), peso = book.value('cash_now_cur') === 'MXN', base = n(book.value('cash_date')), same = notes.bank && toSerial(notes.bank.date) === base ? notes.bank.same : Infinity, inBank = bankEntry(notes);
-    const all = entryRows(book).map((r) => cardEntry(book, r)).filter((e) => e.day >= base && inBank(e)), today = all.filter((e) => e.day === base && e.typed).slice(same);
+  const notes = notesOf(book), fx = n(book.value('fx')), peso = book.value('cash_now_cur') === 'MXN', base = n(book.value('cash_date')), now = notes.bank && toSerial(notes.bank.date) === base ? notes.bank : undefined, inBank = bankEntry(notes);
+  let has = now?.has ?? [], late = now?.late ?? [];
+  const entries = entryRows(book).map((r) => cardEntry(book, r)).filter(inBank), earlier = late.length ? entries.filter((e) => { const k = bankKey(e), is = e.day < base && late.includes(k); if (is) late = without(late, k); return is; }) : [];
+  const all = [...earlier, ...entries.filter((e) => e.day >= base)], sameDay = all.filter((e) => e.day === base && e.typed);
+  const today = now?.has ? sameDay.filter((e) => { const k = bankKey(e), is = has.includes(k); if (is) has = without(has, k); return !is; }) : sameDay.slice(now?.same ?? Infinity);
   // A payment of the plan that was marked is in the balance already.
   const written = new Map(entryRows(book).map((r) => [s(book.get(ENTRIES, `N${r}`)), s(book.get(ENTRIES, `E${r}`))])), pays = notes.pays ?? [];
   const marked = calendar(book).filter((x) => x.done && x.serial >= base && !written.get(mark(x)) && !pays.some((p) => p.plan === mark(x)));
@@ -634,7 +683,7 @@ function bankNow(book: Workbook) {
   const lost = pays.filter((p) => toSerial(p.date) >= base && !written.has(p.id));
   // Which account each change was in. A payment of the plan has none until a statement line shows it.
   const moved = pays.filter((p) => p.base === toDate(base) && !notes.split?.pays.includes(p.id)).map((p) => ({ id: p.id, account: written.get(p.id) ?? '', own: -p.bank, amount: p.bank ? -p.amount : 0, currency: p.currency }));
-  const since = all.filter((e) => e.day > base || today.includes(e)).flatMap((e) => {
+  const since = all.filter((e) => e.day !== base || today.includes(e)).flatMap((e) => {
     const way = throughBank(e), out = way > 0;
     if (!way || pays.some((p) => p.id === e.from)) return [];
     const j = lost.findIndex((p) => out && Math.abs(toSerial(p.date) - e.day) <= 5 && Math.abs(p.amount - e.amount) < 0.01 && p.currency === e.currency);
@@ -643,7 +692,7 @@ function bankNow(book: Workbook) {
     const own = peso ? (e.currency === 'MXN' ? e.amount : e.amount * fx) : e.usd, by = { id: '', account: e.account, own: round(out ? -own : own), amount: out ? -e.amount : e.amount, currency: e.currency };
     if (i >= 0) { marked.splice(i, 1); if (e.day > base) moved.push(by); return []; }
     moved.push(by);
-    return [{ what: e.what, date: toDate(e.day), amount: round(out ? -own : own) }];
+    return [{ row: e.row, what: e.what, date: toDate(e.day), amount: round(out ? -own : own) }];
   });
   const change = round(since.reduce((sum, x) => sum + x.amount, 0));
   return { change, usd: peso ? change / fx : change, since, moved };
@@ -834,10 +883,10 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   const now = toSerial(today), monday = mondayOf(today);
   const goal = (label: string, column = 'C') => book.get('Goals', `${column}${rowOf(book, 'Goals', label)}`);
   const list = (column: string) => { const out: string[] = []; for (let r = 5; r <= book.rows('Lists'); r++) if (s(book.get('Lists', `${column}${r}`))) out.push(s(book.get('Lists', `${column}${r}`))); return out; };
-  const inBank = bankEntry(notesOf(book));
+  const inBank = bankEntry(notesOf(book)), since = new Set(bankNow(book).since.map((x) => x.row));
   const entries = entryRows(book).map((r) => {
     const c = (column: string) => book.get(ENTRIES, `${column}${r}`);
-    return { row: r, date: day(c('A')), what: s(c('B')), type: s(c('C')), category: s(c('D')), account: s(c('E')), amount: n(c('F')), currency: s(c('G')), usd: n(c('I')), limit: n(c('L')), from: s(c('N')), bank: bankWay(cardEntry(book, r), inBank) };
+    return { row: r, date: day(c('A')), what: s(c('B')), type: s(c('C')), category: s(c('D')), account: s(c('E')), amount: n(c('F')), currency: s(c('G')), usd: n(c('I')), limit: n(c('L')), from: s(c('N')), bank: bankWay(cardEntry(book, r), inBank), since: since.has(r) };
   });
   const counted = entries.filter((e) => e.date && e.limit).map((e) => ({ day: toSerial(e.date!), usd: e.limit }));
   const spent = (from: number, before: number) => counted.reduce((sum, e) => (e.day >= from && e.day < before ? sum + e.usd : sum), 0);
