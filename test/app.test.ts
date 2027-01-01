@@ -313,6 +313,28 @@ test('carry: leftovers cover the low day once, then move on', () => {
   near(e.carry, -30); near(e.covered, 50);
 });
 
+test('carry: extra income raises its week, and covers the low day first', () => {
+  const run = (spent: number, low: number, balance = 99) => carryOver({ start: 100, closed: [] }, (from, before) => (102 >= from && 102 < before ? spent : 0), { monday: 100, limit: 70, low, balance }, (from, before) => (101 >= from && 101 < before ? 60 : 0));
+  near(run(90, 500).extra, 60); near(run(90, 500).next!.carry, 40);
+  // 50 are missing on the low day. The forecast does not have the 60 yet, or has them already when the balance came after them.
+  near(run(70, -50).extra, 10); near(run(70, -50).next!.covers, 50); near(run(70, -50, 101).extra, 0);
+  const closed = carryOver({ start: 100, closed: [{ week: 100, limit: 70, low: 500, balance: 99 }] }, () => 0, { monday: 107, limit: 70, low: 500, balance: 99 }, (from, before) => (101 >= from && 101 < before ? 60 : 0));
+  near(closed.carry, 130); near(closed.extra, 0);
+});
+
+test('app: income above the plan can be spent, and a bonus only when the person says so', () => {
+  const { store } = open('2027-01-05'), week = () => store.state().week, start = week(), pay = store.state().payCurrency === 'MXN' ? store.state().pay / store.state().fx : store.state().pay;
+  const earn = (what: string, category: string, amount: number) => { store.change({ do: 'add', date: '2027-01-05', what, type: 'Income', category, account: '', amount, currency: 'USD' }); return store.state().entries.at(-1)!; };
+  const prize = earn('Prize', 'Other', 90); near(week().limit, start.limit + 90); near(prize.extra!.usd, 90);
+  const edit = (e: typeof prize, extra?: boolean, amount = e.amount) => store.change({ do: 'edit', row: e.row, date: e.date!, what: e.what, type: 'Income', category: e.category, amount, currency: 'USD', ...(extra === undefined ? {} : { extra }) });
+  edit(prize, false); near(week().limit, start.limit); edit(prize, undefined, 95); near(week().limit, start.limit); edit(store.state().entries.at(-1)!, true); near(week().limit, start.limit + 95);
+  const bonus = earn('Bonus', 'Bonus', 1000); near(week().limit, start.limit + 95); edit(bonus, true); near(week().limit, start.limit + 1095); edit(bonus, false);
+  const salary = earn('Job', 'Salary', pay + 120); near(salary.extra!.usd, 120); near(week().limit, start.limit + 215);
+  store.change({ do: 'delete', row: bonus.row }); near(week().limit, start.limit + 215);
+  const gift = earn('Gift', 'Other', 30); edit(gift, false); store.change({ do: 'delete', row: gift.row }); earn('Gift', 'Other', 30); near(week().limit, start.limit + 245);
+  near(week().spent, start.spent);
+});
+
 test('carry: weeks close once, and the first is a full one', () => {
   const now = { monday: 100, limit: 70, low: -5, balance: 90 };
   assert.deepEqual(closeWeeks(null, 103, now), { start: 107, closed: [] });

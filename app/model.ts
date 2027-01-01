@@ -21,7 +21,7 @@ type Currency = 'USD' | 'MXN';
 
 export type Action =
   | { do: 'add'; date: string; what: string; type: 'Income' | 'Spending' | 'Money back'; category: string; account: string; amount: number; currency: Currency; inBank?: boolean }
-  | { do: 'edit'; row: number; date: string; what: string; type: string; category: string; amount: number; currency: Currency; account?: string; inBank?: boolean }
+  | { do: 'edit'; row: number; date: string; what: string; type: string; category: string; amount: number; currency: Currency; account?: string; inBank?: boolean; extra?: boolean }
   | { do: 'delete'; row: number }
   | { do: 'same' | 'different'; typed: number; line: number }
   | { do: 'unmatch'; row: number }
@@ -185,7 +185,9 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       const before = cardEntry(book, a.row), account = a.account !== undefined && ['App', 'Screenshot'].includes(before.from) ? String(a.account).slice(0, 80) : before.account;
       if (account !== before.account) values.push(['E', account]);
       const after = { ...before, day: dateOf(a.date), what: textOf(a.what, 'what it was for'), type: a.type, category: textOf(a.category, 'a category'), account, amount: amountOf(a.amount), currency: currencyOf(a.currency) };
-      const old = notesOf(book), notes = recard(book, rebank(book, old, before, [{ ...after, date: after.day }], a.inBank), before, after);
+      const old = notesOf(book), chosen = a.extra ?? old.extra?.[bankKey(before)];
+      let notes = recard(book, rebank(book, old, before, [{ ...after, date: after.day }], a.inBank), before, after);
+      if (chosen !== undefined && (old.extra?.[bankKey(after)] !== chosen)) { const { [bankKey(before)]: _, ...rest } = old.extra ?? {}; notes = { ...notes, extra: { ...rest, [bankKey(after)]: chosen } }; }
       const edits: Edit[] = values.map(([c, value]) => ({ sheet: ENTRIES, cell: `${c}${a.row}`, value })), gap = notes.left?.find((g) => g.id === s(book.get(ENTRIES, `N${a.row}`)));
       if (!gap) return [...edits, ...(notes === old ? [] : [saveNotes(notes)])];
       // Named by the person. With another amount, date or type it is theirs, and later lines do not change it.
@@ -196,7 +198,9 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       const made = payOf(book, a.row);
       if (made) return takeBack(book, a.row, made);
       const id = s(book.get(ENTRIES, `O${a.row}`)); // Without the note, the next reading of the statements would add it again.
-      const was = cardEntry(book, a.row), old = notesOf(book), notes = recard(book, rebank(book, old, was, []), was, null);
+      const was = cardEntry(book, a.row), old = notesOf(book);
+      let notes = recard(book, rebank(book, old, was, []), was, null);
+      if (old.extra?.[bankKey(was)] !== undefined) { const { [bankKey(was)]: _, ...rest } = old.extra; notes = { ...notes, extra: rest }; }
       return [...dropEntry(book, a.row), ...(id ? [note(book, REMOVED, id)] : []), ...(notes === old ? [] : [saveNotes(notes)])];
     }
     case 'same': {
@@ -846,6 +850,20 @@ export function results(book: Workbook) {
 
 const mondayOf = (today: string): number => toSerial(today) - ((new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7);
 
+/** Income that the plan did not expect, by row: all of it, or what a paycheck was above the planned one. A bonus and a stock sale have their own place in
+ * the plan, so they are not for daily spending unless the person says so. */
+function extraIncome(book: Workbook): Map<number, { usd: number; on: boolean }> {
+  const notes = notesOf(book), fx = n(book.value('fx')), pay = book.value('pay_cur') === 'MXN' ? n(book.value('pay')) / fx : n(book.value('pay')), out = new Map<number, { usd: number; on: boolean }>();
+  const planned = calendar(book).filter((x) => x.kind === 'Income').map((x) => ({ ...x, category: asEntry(book, x).category }));
+  for (const e of entryRows(book).map((r) => cardEntry(book, r)).filter((x) => x.type === 'Income' && x.usd > 0)) {
+    const near = planned.filter((x) => e.from === mark(x) || (x.category === e.category && Math.abs(x.serial - e.day) <= 5 && e.usd >= x.usd / 2)).sort((x, y) => Number(e.from === mark(y)) - Number(e.from === mark(x)) || Math.abs(x.serial - e.day) - Math.abs(y.serial - e.day))[0];
+    if (near) planned.splice(planned.indexOf(near), 1);
+    const usd = round(e.usd - (near ? near.usd : e.category === 'Salary' ? pay : 0));
+    if (usd >= 1) out.set(e.row, { usd, on: notes.extra?.[bankKey(e)] ?? !/bonus|stock/i.test(e.category) });
+  }
+  return out;
+}
+
 function weekly(book: Workbook, today: string) {
   const now = toSerial(today), monday = mondayOf(today), ahead = results(book).cash.filter((c) => toSerial(c.date) >= now).map((c) => c.cash);
   const facts = { monday, limit: n(book.value('living_day')) * 7, low: ahead.length ? Math.min(...ahead) : 0, balance: n(book.value('cash_date')) };
@@ -883,16 +901,18 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   const now = toSerial(today), monday = mondayOf(today);
   const goal = (label: string, column = 'C') => book.get('Goals', `${column}${rowOf(book, 'Goals', label)}`);
   const list = (column: string) => { const out: string[] = []; for (let r = 5; r <= book.rows('Lists'); r++) if (s(book.get('Lists', `${column}${r}`))) out.push(s(book.get('Lists', `${column}${r}`))); return out; };
-  const inBank = bankEntry(notesOf(book)), since = new Set(bankNow(book).since.map((x) => x.row));
+  const inBank = bankEntry(notesOf(book)), since = new Set(bankNow(book).since.map((x) => x.row)), beyond = extraIncome(book);
   const entries = entryRows(book).map((r) => {
     const c = (column: string) => book.get(ENTRIES, `${column}${r}`);
-    return { row: r, date: day(c('A')), what: s(c('B')), type: s(c('C')), category: s(c('D')), account: s(c('E')), amount: n(c('F')), currency: s(c('G')), usd: n(c('I')), limit: n(c('L')), from: s(c('N')), bank: bankWay(cardEntry(book, r), inBank), since: since.has(r) };
+    return { row: r, date: day(c('A')), what: s(c('B')), type: s(c('C')), category: s(c('D')), account: s(c('E')), amount: n(c('F')), currency: s(c('G')), usd: n(c('I')), limit: n(c('L')), from: s(c('N')), bank: bankWay(cardEntry(book, r), inBank), since: since.has(r), extra: beyond.get(r) };
   });
   const counted = entries.filter((e) => e.date && e.limit).map((e) => ({ day: toSerial(e.date!), usd: e.limit }));
   const spent = (from: number, before: number) => counted.reduce((sum, e) => (e.day >= from && e.day < before ? sum + e.usd : sum), 0);
-  const { facts, weeks } = weekly(book, today), over = carryOver(weeks, spent, facts);
+  const { facts, weeks } = weekly(book, today);
   // A plan that began in the middle of this week has money only for the days that are left.
   const began = toSerial(aboutOf(book).entriesFrom) + 183, counts = monday < weeks.start && began > monday && began <= monday + 6 ? began : monday, base = (facts.limit * (monday + 7 - counts)) / 7;
+  const extra = (from: number, before: number) => entries.reduce((sum, e) => (e.extra?.on && e.date && toSerial(e.date) >= (counts > monday ? Math.max(from, counts) : from) && toSerial(e.date) < before ? sum + e.extra.usd : sum), 0);
+  const over = carryOver(weeks, spent, facts, extra);
   const items = calendar(book).map(({ serial, ...x }) => ({ ...x, date: toDate(serial) }));
   const year = Number(s(book.get('Year', 'A1')));
   const about = aboutOf(book);
@@ -902,7 +922,7 @@ export function stateOf(book: Workbook, today: string, canceled: CanceledCharge[
   const more = (a: { row: number; amount: number; usd: number }) => { const later = holds.get(a.row)?.now?.later ?? 0; return { own: later, usd: !later ? 0 : currencyAt(book, a.row) === 'MXN' ? later / n(book.value('fx')) : later }; };
   const newer = [...holds.values()].reduce((sum, a) => ({ usd: sum.usd + more(a).usd, retired: sum.retired + (a.retirement ? more(a).usd : 0) }), { usd: 0, retired: 0 });
   return {
-    today, year, payTimes: PAY[aboutOf(book).every].perMonth * 12, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: base + over.carry, base, spent: spent(counts, monday + 7), counts: toDate(counts), days: monday + 7 - counts, start: toDate(weeks.start), ...over },
+    today, year, payTimes: PAY[aboutOf(book).every].perMonth * 12, countries: about.countries, main: about.main, both: about.countries === 'both', everyText: PAY[about.every].text, week: { from: toDate(monday), to: toDate(monday + 6), limit: base + over.carry + over.extra, base, spent: spent(counts, monday + 7), counts: toDate(counts), days: monday + 7 - counts, start: toDate(weeks.start), ...over },
     fx: n(book.value('fx')), pay: n(book.value('pay')), living: n(book.value('living')), livingCurrency: s(book.value('living_cur')), payCurrency: s(book.value('pay_cur')),
     balance: { amount: round(n(book.value('cash_now')) + bank.change), currency: s(book.value('cash_now_cur')), date: day(book.value('cash_date')), checked: n(book.value('cash_now')), since: bank.since, usd: found.start + bank.usd, checks: notesOf(book).checks ?? [], ...bankParts(book, bank) },
     results: { ...found, worth: found.worth + bank.usd + newer.usd }, future: futureOf(book), subs: subscriptions(entries, notesOf(book).subs ?? {}, canceled, today), once: onceRows(book), upcoming: oneByOne(items), since: sinceBalance(book, now).map((x) => x.row),

@@ -29,17 +29,22 @@ function split(carry: number, ahead: number, low: number): { carry: number; cove
   return { carry: carry - covers, covers };
 }
 
-export function carryOver(weeks: Weeks, spent: (from: number, before: number) => number, now: Now) {
+/** `extra` is income that the plan did not expect, by the day it came in. It raises what its week can spend. */
+export function carryOver(weeks: Weeks, spent: (from: number, before: number) => number, now: Now, extra: (from: number, before: number) => number = () => 0) {
   const all = [...weeks.closed.map((c) => ({ week: c.week, limit: c.limit })), ...(now.monday >= weeks.start ? [{ week: now.monday, limit: now.limit }] : [])];
   /** Saved from the first week until a day, not including that day. */
   const saved = (before: number) => all.reduce((sum, w) => (before <= w.week ? sum : sum + (w.limit * Math.min(7, before - w.week)) / 7 - spent(w.week, Math.min(before, w.week + 7))), 0);
+  /** Of what was saved until a day, the part that the last bank balance does not have. */
+  const ahead = (before: number, balance: number) => saved(before) - saved(balance) + extra(Math.max(balance + 1, weeks.start), before);
   let carry = 0, covered = 0, last: { left: number; covers: number } | null = null;
   for (const c of weeks.closed) {
-    const left = c.limit - spent(c.week, c.week + 7), next = split(carry + left, saved(c.week + 7) - saved(c.balance), c.low);
+    const left = c.limit + extra(c.week, c.week + 7) - spent(c.week, c.week + 7), next = split(carry + left, ahead(c.week + 7, c.balance), c.low);
     carry = next.carry; covered += next.covers; last = { left, covers: next.covers };
   }
-  if (now.monday < weeks.start) return { carry, covered, last, next: null };
+  const more = extra(now.monday, now.monday + 7);
+  if (now.monday < weeks.start) return { carry, covered, last, next: null, extra: more };
   // Where the money goes if nothing more is spent this week.
-  const next = split(carry + now.limit - spent(now.monday, now.monday + 7), saved(now.monday + 7) - saved(now.balance), now.low);
-  return { carry, covered, last, next };
+  const next = split(carry + now.limit + more - spent(now.monday, now.monday + 7), ahead(now.monday + 7, now.balance), now.low);
+  // Extra money goes to the days below zero first, and only the rest can be spent.
+  return { carry, covered, last, next, extra: more - Math.min(more, next.covers) };
 }

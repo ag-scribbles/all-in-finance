@@ -24,7 +24,7 @@ export type Split = { date: string; currency: string; list: (Part & { own: numbe
 /** The bank balance of a day. `has` are the entries of that day that were in it already, and `late` the ones of earlier days that were not. */
 export type BankDay = { date: string; same: number; has?: string[]; late?: string[] };
 /** `checks` are the bank balances of the last days it was checked, so a month can start from one. */
-export type Notes = { segments?: Record<string, string>; checks?: { date: string; usd: number }[]; split?: Split; market?: Record<string, Holding>; pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: BankDay; left?: Left[]; subs?: Record<string, SubNote> };
+export type Notes = { extra?: Record<string, boolean>; segments?: Record<string, string>; checks?: { date: string; usd: number }[]; split?: Split; market?: Record<string, Holding>; pays?: Pay[]; early?: Record<string, string>; cards: Card[]; plans: TypedPlan[]; gone: string[]; names: Record<string, string>; bank?: BankDay; left?: Left[]; subs?: Record<string, SubNote> };
 
 type Debt = { name: string; kind: string; currency: string; owed: number; rate: number };
 type Move = { debt: string; date: string; amount: number };
