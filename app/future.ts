@@ -38,7 +38,7 @@ const at = (year: number, month: number, day: number): string => iso(Date.UTC(ye
 /** Everything with a date that does not depend on the balances: paychecks, other income and bills, for all the years. */
 function calendar(f: Facts, c: Case): { date: string; usd: number; income: boolean; pay: boolean }[] {
   const usd = (m: Money) => (m.currency === 'MXN' ? m.amount / (f.fx * (1 + c.fx)) : m.amount);
-  const part = (x: Item) => (x.kind !== 'Income' ? 1 : /bonus|aguinaldo/i.test(x.what) ? c.bonus : /stock|acciones/i.test(x.what) ? c.stock : 1);
+  const part = (x: Item) => (x.kind !== 'Income' ? 1 : /bonus|aguinaldo/i.test(x.what) ? c.bonus : /stock|acciones|\brsus?\b/i.test(x.what) ? c.stock : 1);
   const list = f.items.filter((x) => x.kind !== 'Debt payment'), out = list.filter((x) => !x.done && x.date >= f.from).map((x) => ({ date: x.date, usd: usd(x) * part(x), income: x.kind === 'Income', pay: x.what === 'Paycheck' }));
   const times = Map.groupBy(list, (x) => `${x.kind}/${x.what}`), pay = list.filter((x) => x.what === 'Paycheck').at(-1), end = at(f.year + YEARS, 0, 1);
   const steady = f.pay === 'week' || f.pay === '2weeks', step = PAY[f.pay].days;
@@ -49,8 +49,8 @@ function calendar(f: Facts, c: Case): { date: string; usd: number; income: boole
   const days = (what: string) => list.filter((x) => x.what === what).map((x) => Number(x.date.slice(8))), top = (l: number[]) => Math.max(...l);
   if (pay && !steady) { const seen = days('Paycheck'), middle = seen.filter((d) => d <= top(seen) - 8); later(middle.length ? [top(middle), top(seen)] : [top(seen)], pay, true); }
   for (const what of f.monthly) { const last = list.findLast((x) => x.what === what); if (last) later([top(days(what))], last, false); }
-  // A bill that comes once is not repeated. A bonus or a stock sale is.
-  for (const x of list.filter((x) => x.what !== 'Paycheck' && !f.monthly.includes(x.what) && x.date.startsWith(String(f.year)) && (x.kind === 'Income' || times.get(`${x.kind}/${x.what}`)!.length >= 10))) {
+  // A bill that comes once is not repeated. A bonus or a stock sale is. Shares that vest are not, because the next ones may be fewer.
+  for (const x of list.filter((x) => x.what !== 'Paycheck' && !f.monthly.includes(x.what) && x.date.startsWith(String(f.year)) && ((x.kind === 'Income' && !/\brsus?\b/i.test(x.what)) || times.get(`${x.kind}/${x.what}`)!.length >= 10))) {
     for (let y = 1; y < YEARS; y++) out.push({ date: at(f.year + y, Number(x.date.slice(5, 7)) - 1, Number(x.date.slice(8))), usd: usd(x) * part(x), income: x.kind === 'Income', pay: false });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || Number(b.income) - Number(a.income));

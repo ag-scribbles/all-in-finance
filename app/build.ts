@@ -194,7 +194,7 @@ export function buildWorkbook(setup: Setup, accounts: string[] = []): { bytes: U
   for (const b of setup.bills) for (const date of monthly(b.day, sinceOf(START, b), YEAR)) lines.push({ order: 1, date, what: b.name, kind: 'Bill', amount: `=${from(billRow.get(b.name)!)}`, currency: `=${from(billRow.get(b.name)!, 'C')}`, category: b.category });
   for (const x of setup.once) {
     const [, m, d] = x.date.split('-').map(Number) as [number, number, number], row = onceRow.get(`${x.name}, ${MONTHS[m - 1]!.slice(0, 3)} ${d}`)!;
-    if (x.date >= START) lines.push({ order: x.out ? 1 : 0, date: x.date, what: x.name, kind: x.out ? 'Bill' : 'Income', amount: `=IF(${from(row, 'D')}="Yes",${from(row)},0)`, currency: `=${from(row, 'C')}`, category: x.out ? 'Other' : /bonus|aguinaldo/i.test(x.name) ? 'Bonus' : /stock|acciones/i.test(x.name) ? 'Stock plan sale' : 'Other income' });
+    if (x.date >= START) lines.push({ order: x.out ? 1 : 0, date: x.date, what: x.name, kind: x.out ? 'Bill' : 'Income', amount: `=IF(${from(row, 'D')}="Yes",${from(row)},0)`, currency: `=${from(row, 'C')}`, category: x.out ? 'Other' : /bonus|aguinaldo/i.test(x.name) ? 'Bonus' : /stock|acciones|\brsus?\b/i.test(x.name) ? 'Stock plan sale' : 'Other income' });
   }
   for (const d of debts) for (let m = firstMonth(d); m < 12; m++) lines.push({ order: 2, date: dayIn(YEAR, m, d.day), what: d.name, kind: 'Debt payment', amount: `=Debts!${L(C0 + m)}$${layoutDebts.get(d.name)!.block + 4}`, currency: d.currency, category: d.kind === 'card' ? 'Card payment' : loanCategory(d.name) });
   lines.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order || (a.what < b.what ? -1 : 1));

@@ -16,7 +16,8 @@ export function setupNow(book: Workbook, before: Setup): Setup {
   return {
     ...before, rate: num(book.value('fx')) || before.rate, cash, living: num(book.value('living')) || before.living, pay: { ...before.pay, amount: num(book.value('pay')) },
     incomes: before.incomes.map((b) => ({ ...b, amount: monthly.get(b.name) ?? b.amount })), bills: before.bills.map((b) => ({ ...b, amount: monthly.get(b.name) ?? b.amount })),
-    once: before.once.map((o) => { const row = once.find((x) => x.name.startsWith(`${o.name}, `) && x.name.endsWith(` ${Number(o.date.slice(8))}`)); return row ? { ...o, amount: row.amount, count: row.count } : o; }),
+    // Its day can change in Plan.
+    once: before.once.map((o) => { const named = once.filter((x) => x.name.startsWith(`${o.name}, `)), row = named.find((x) => x.date === o.date) ?? (named.length === 1 ? named[0] : undefined) ?? named.find((x) => x.name.endsWith(` ${Number(o.date.slice(8))}`)); return row ? { ...o, amount: row.amount, count: row.count, date: row.date ?? o.date } : o; }),
     debts: before.debts.map((d) => {
       const at = debts.find((x) => x.name === d.name);
       if (!at) return d;

@@ -86,6 +86,16 @@ test('app: a debt balance goes to the month it belongs to', () => {
   assert.equal(later.change({ do: 'plan', debt: 'Gold card', month: 3, amount: 500 }).debts[0]!.months[2]!.pays, 500);
 });
 
+test('app: money that comes once has an amount and a day that can change', () => {
+  const { store } = open(), item = store.state().once[0]!, start = store.state().results.saved, year = item.date!.slice(0, 4);
+  assert.match(item.date!, /^\d{4}-\d\d-\d\d$/);
+  const s = store.change({ do: 'once', row: item.row, count: true, amount: item.amount + 100, date: `${year}-03-20` }), now = s.once[0]!;
+  assert.deepEqual([now.date, now.amount, now.name.endsWith(', Mar 20')], [`${year}-03-20`, item.amount + 100, true]); near(s.results.saved, start + 100);
+  assert.ok(s.upcoming.some((u) => u.date === `${year}-03-20` && Math.abs(u.amount - now.amount) < 0.01));
+  assert.ok(store.change({ do: 'once', row: item.row, count: false }).results.saved < start - 2000);
+  assert.throws(() => store.change({ do: 'once', row: item.row, count: true, date: `${Number(year) + 1}-03-20` }), /The plan covers/);
+});
+
 test('app: goals and entries can be changed and removed', () => {
   const { store } = open();
   const goal = { do: 'goal' as const, row: null, name: 'Trip', target: 1000, saved: 250, currency: 'USD' as const, by: null };

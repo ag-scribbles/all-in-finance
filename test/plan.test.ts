@@ -106,3 +106,10 @@ test('change of plan: another main currency, and a second country', () => {
   const two = one.state();
   assert.deepEqual([two.both, two.fx, two.balance.amount, two.future.wishes.cost], [true, 18, 20000, 1000]);
 });
+
+test('change of plan: a new amount and day of money that comes once stay', () => {
+  const { store } = open('2027-01-05'), item = store.state().once[0]!;
+  store.change({ do: 'once', row: item.row, count: true, amount: 1234, date: '2027-06-20' });
+  const now = setupNow(store.workbook, plan()).once[0]!;
+  assert.deepEqual([now.amount, now.date], [1234, '2027-06-20']);
+});

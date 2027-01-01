@@ -28,7 +28,7 @@ export type Action =
   | { do: 'paid'; row: number; paid: boolean; amount?: number }
   | { do: 'balance'; amount: number; paid: number[]; notPaid: number[]; accounts?: Part[]; gone?: string[] }
   | { do: 'number'; name: 'fx' | 'pay' | 'living'; value: number }
-  | { do: 'once'; row: number; count: boolean }
+  | { do: 'once'; row: number; count: boolean; amount?: number; date?: string }
   | { do: 'owed'; debt: string; amount: number }
   | { do: 'toCard'; row: number; debt: string; amount: number; plan?: number | null; included?: boolean }
   | { do: 'keep'; row: number }
@@ -272,8 +272,16 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
       return [named(book, a.name, amountOf(a.value))];
     }
     case 'once': {
-      if (!onceRows(book).some((x) => x.row === a.row)) throw new Problem('That is not in Your numbers anymore.');
-      return [{ sheet: 'Your numbers', cell: `D${a.row}`, value: a.count ? 'Yes' : 'No' }];
+      const item = onceRows(book).find((x) => x.row === a.row), edits: Edit[] = [{ sheet: 'Your numbers', cell: `D${a.row}`, value: a.count ? 'Yes' : 'No' }];
+      if (!item) throw new Problem('That is not in Your numbers anymore.');
+      if (a.amount !== undefined) edits.push({ sheet: 'Your numbers', cell: `B${a.row}`, value: amountOf(a.amount, { zero: true }) });
+      if (a.date !== undefined && item.at && a.date !== item.date) {
+        const serial = dateOf(a.date);
+        if (a.date.slice(0, 4) !== item.date!.slice(0, 4)) throw new Problem(`Pick a day in ${item.date!.slice(0, 4)}. The plan covers that year.`);
+        // The name ends with its day, such as "March bonus, Mar 15".
+        edits.push({ sheet: 'Calendar', cell: `A${item.at}`, value: serial }, { sheet: 'Your numbers', cell: `A${a.row}`, value: item.name.replace(/, [A-Z][a-z]{2} \d{1,2}$/, `, ${new Date(`${a.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}`) });
+      }
+      return edits;
     }
     case 'segment': {
       if (!['fixed', 'wants', 'debt'].includes(a.to)) throw new Problem('Pick Fixed, Wants or Debt.');
@@ -775,8 +783,12 @@ const sinceBalance = (book: Workbook, now: number): CalendarRow[] => calendar(bo
 
 export function onceRows(book: Workbook) {
   const sheet = 'Your numbers', rows = [];
-  for (let r = rowOf(book, sheet, 'Money that comes once') + 1; s(book.get(sheet, `A${r}`)); r++) {
-    rows.push({ row: r, name: s(book.get(sheet, `A${r}`)), amount: n(book.get(sheet, `B${r}`)), currency: s(book.get(sheet, `C${r}`)), count: book.get(sheet, `D${r}`) === 'Yes' });
+  // Each one has its day in the calendar, in the line that asks whether it counts.
+  const days = new Map<number, number>();
+  for (let r = 5; r <= book.rows('Calendar'); r++) { const of = /'Your numbers'!\$D\$(\d+)/.exec(book.formula('Calendar', `D${r}`) ?? '')?.[1]; if (of) days.set(Number(of), r); }
+  for (let r = rowOf(book, sheet, 'Money that comes once') + 1; s(book.get(sheet, `A${r}`)) && /^(yes|no)?$/i.test(s(book.get(sheet, `D${r}`))) && typeof book.get(sheet, `B${r}`) === 'number'; r++) {
+    const at = days.get(r), serial = at ? n(book.get('Calendar', `A${at}`)) : 0;
+    rows.push({ at, date: serial ? toDate(serial) : null,  row: r, name: s(book.get(sheet, `A${r}`)), amount: n(book.get(sheet, `B${r}`)), currency: s(book.get(sheet, `C${r}`)), count: book.get(sheet, `D${r}`) === 'Yes' });
   }
   return rows;
 }
