@@ -569,7 +569,7 @@ function heldAccounts(book: Workbook) {
   const notes = notesOf(book), cash = toDate(n(book.value('cash_date')) || 1);
   return assets(book).filter((a) => a.row > 5).map((a) => {
     const c = (column: string) => book.get('Net worth', `${column}${a.row}`), retirement = c('H') === 'Retirement', investment = c('H') === 'Investment';
-    return { ...a, held: notes.market?.[a.name], retirement, investment, each: retirement ? n(c('G')) : 0, cash };
+    return { ...a, held: notes.market?.[a.name], retirement, investment, each: n(c('G')), cash };
   });
 }
 function heldAt(book: Workbook, row: number) {

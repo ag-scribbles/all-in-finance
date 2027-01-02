@@ -123,3 +123,12 @@ test('market: a paycheck that added nothing is taken out, and the next ones stil
   store.change({ do: 'noAdd', row, date: pays[0]!, skip: false }); near(it().amount, 1000 + 2 * each); near(store.state().results.worthEnd - s.results.worthEnd, each - 3000, each * 2);
   assert.throws(() => store.change({ do: 'noAdd', row, date: '2027-01-03', skip: true }), /no paycheck/);
 });
+test('market: what goes into a stock purchase plan is added on each payday too, apart from the retirement goal', () => {
+  const today = { day: '2026-12-31' }, { store, it } = start(today), plan = () => store.state().assets.find((a) => a.name === 'Stock plan')!;
+  store.change({ do: 'newAsset', name: 'Stock plan', amount: 600, currency: 'USD', retirement: false, date: '2026-12-31' });
+  const s = store.change({ do: 'contribution', row: plan().row, salary: 52000, mine: 10, match: 0 }), each = (52000 * 0.1) / s.payTimes; near(plan().each, each); near(plan().amount, 600);
+  const pays = s.upcoming.filter((u) => u.what === 'Paycheck' && u.date > '2026-12-31').map((u) => u.date), other = it().amount;
+  today.day = pays[0]!; store.settle(); const later = store.state();
+  near(plan().amount, 600 + each); near(later.results.worth, s.results.worth + each + it().amount - other); near(later.goals.retire.have - s.goals.retire.have, it().amount - other); near(later.results.worthEnd, s.results.worthEnd);
+  store.settle(); near(plan().amount, 600 + each);
+});
