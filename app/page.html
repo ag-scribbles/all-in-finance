@@ -788,7 +788,9 @@ function statementsBox() {
     const shots = list.filter(isPicture);
     if (shots.length) { list = list.filter((f) => !isPicture(f)); if (!list.length) return fromScreens(shots); }
     status.replaceChildren(); again.disabled = true;
-    if (list.length && !(await uploadAll(list, status)).some((r) => r.state === 'filed')) { again.disabled = false; return; }
+    const results = list.length ? await uploadAll(list, status) : [], papers = results.flatMap((r) => r.papers ?? []);
+    // A loan or an investment has no purchases to read, only what is owed or owned.
+    if (list.length && !results.some((r) => r.state === 'filed' && !r.paper)) { again.disabled = false; if (papers.length) paperDialog(papers); if (shots.length) { if (papers.length) $('#dialog').addEventListener('close', () => fromScreens(shots), { once: true }); else fromScreens(shots); } return; }
     const note = said('Reading all your statements…'); status.append(note);
     await act(async () => {
       const r = await ask('statements'), parts = [r.added ? `${r.added} new ${r.added === 1 ? 'line' : 'lines'} added` : 'No new lines', r.matched ? `${r.matched} matched to what you typed` : '', r.state.twins.length ? `${r.state.twins.length} to check` : ''].filter(Boolean).join(', ');
@@ -798,10 +800,11 @@ function statementsBox() {
       if (r.problems.length) popup('Some files need a look', [el('div', {}, `${parts}.`), ...r.problems.map((p) => el('div', { class: 'note small' }, p))], 'OK', async () => {}, null); else { toast(parts, r.added + r.matched > 0); if (S.twins.length) twinDialog(S.twins[0]); }
     });
     note.remove(); again.disabled = false;
+    if (papers.length) { if ($('#dialog').open) $('#dialog').addEventListener('close', () => paperDialog(papers), { once: true }); else paperDialog(papers); }
     if (shots.length) { if ($('#dialog').open) $('#dialog').addEventListener('close', () => fromScreens(shots), { once: true }); else fromScreens(shots); }
   }
   status.id = 'filed';
-  return el('div', { style: 'margin-top:26px' }, el('h3', { style: 'margin-bottom:10px' }, 'Got a new statement or a screenshot?'), dropBox(read, 'pdfs', 'A statement goes to the folder of its month, and nothing is counted twice. A screenshot of your bank app works too: the app adds the transactions it shows, works out the card, and updates balances.', again, true), status,
+  return el('div', { style: 'margin-top:26px' }, el('h3', { style: 'margin-bottom:10px' }, 'Got a new statement or a screenshot?'), dropBox(read, 'pdfs', 'A statement goes to the folder of its month, and nothing is counted twice. A screenshot of your bank app works too: the app adds the transactions it shows, works out the card, and updates balances. Statements of loans and investments update what you owe and own.', again, true), status,
     S.statements.length ? el('details', {}, el('summary', {}, 'When is the next one?'), el('div', { style: 'margin-top:8px' }, S.statements.map((d) => el('div', { class: 'row', style: 'padding:9px 0' }, el('div', { class: 'grow' }, shortName(d.account)), el('div', { class: 'right num small' }, d.missing ? el('b', {}, d.missing > 1 ? `${d.missing} to upload` : 'Ready') : `about ${when(d.from)}`)))), said('Estimated from the closing dates of your last statements.')) : null);
 }
 /** A card in the statements that the plan does not have. */
@@ -1411,7 +1414,7 @@ function dropBox(use, id, text, extra, pictures) {
 }
 const folderName = (folder) => { const [year, month] = folder.split('/'); return `${year} / ${month}`; };
 function filedRow(name, r) {
-  const bad = r.state === 'problem', what = bad ? r.problem : r.state === 'again' ? `You uploaded this one before. It is in ${folderName(r.folder)}.` : r.state === 'skipped' ? 'Skipped. Upload it again when you know whose it is.' : [`In ${folderName(r.folder)}`, r.accounts.map(shortName).join(', '), times(r.count, 'transaction'), r.balance === 'ok' ? 'the balance matches' : r.balance === 'off' ? `the amounts are ${Math.abs(r.offBy).toFixed(2)} away from its balance, so a line may be missing` : ''].filter(Boolean).join(' · ');
+  const bad = r.state === 'problem', what = bad ? r.problem : r.state === 'again' ? `You uploaded this one before. It is in ${folderName(r.folder)}.` : r.state === 'skipped' ? 'Skipped. Upload it again when you know whose it is.' : [`In ${folderName(r.folder)}`, r.accounts.map(shortName).join(', '), r.paper ? 'changes what you have or owe, not your spending' : times(r.count, 'transaction'), r.balance === 'ok' ? 'the balance matches' : r.balance === 'off' ? `the amounts are ${Math.abs(r.offBy).toFixed(2)} away from its balance, so a line may be missing` : ''].filter(Boolean).join(' · ');
   return el('div', { class: 'row', style: 'padding:9px 0' }, el('span', { 'aria-hidden': 'true', class: bad ? 'minus' : 'plus', style: 'font-weight:700;width:20px;text-align:center' }, bad ? '!' : r.state === 'filed' ? '✓' : '–'), el('div', { class: 'grow' }, el('div', { style: 'font-weight:600;overflow-wrap:anywhere' }, name), el('div', { class: `small ${bad || r.balance === 'off' ? 'minus' : 'soft'}` }, what)));
 }
 /** Sends files one by one. When a bank is not known, it asks before the next one, so other files of the same account need no question. */
@@ -1428,13 +1431,86 @@ async function uploadAll(list, box) {
   } finally { uploading = false; }
   return results;
 }
+/** What a loan or investment statement changes. Nothing is saved before the person has seen it. */
+function paperDialog(papers) {
+  const NEW = '\u0000', two = S.both !== false, skipped = 'skip', day = (p) => (p.through < S.today ? p.through : S.today), inner = (f) => (f.symbol ?? f.name).toLowerCase();
+  const had = (a) => (a.held?.funds?.length ? a.held.funds : a.held?.symbol ? [{ name: a.held.symbol, symbol: a.held.symbol, shares: a.held.shares, amount: a.amount }] : []);
+  const rows = papers.map((p) => {
+    const places = p.loan ? S.debts.filter((d) => d.kind === 'Loan' && d.currency === p.currency).map((d) => [`debt:${d.name}`, d.name]) : S.assets.filter((a) => a.row > 5 && a.currency === p.currency).map((a) => [`asset:${a.name}`, a.name]);
+    const [toLabel, to] = field('This is', { onchange: () => { r.kept = null; show(); } }, [['', 'Choose what it is'], ...places, p.holdings && [NEW, 'Something new. Add it to my net worth'], [skipped, 'Do not use it']].filter(Boolean).map(([v, t]) => el('option', { value: v, selected: v === (p.to ?? '') }, t)));
+    const [nameLabel, name] = field('Name', { maxLength: 56, value: p.name }), box = el('div', { style: 'display:grid;gap:10px' });
+    const r = { p, to, name, nameLabel, box, kept: null, use: null, rate: null, item: el('div', { class: 'item', style: 'margin:0;display:grid;gap:12px' }, el('div', {}, el('div', { style: 'font-weight:700;overflow-wrap:anywhere' }, p.name), el('div', { class: 'soft small' }, `Statement of ${when(p.through, { month: 'long', day: 'numeric', year: 'numeric' })}`)), toLabel, nameLabel, box) };
+    return r;
+  });
+  const debt = (r) => S.debts.find((d) => `debt:${d.name}` === r.to.value), asset = (r) => S.assets.find((a) => a.row > 5 && `asset:${a.name}` === r.to.value), money = (x, r) => own(x, r.p.currency, true);
+  /** The statements that go to the same place, such as two accounts of one plan. Their funds add up. */
+  const together = (r) => rows.filter((x) => x.p.holdings && x.to.value === r.to.value && x.to.value !== NEW);
+  const tick = (text, checked, change) => { const i = el('input', { type: 'checkbox', checked, onchange: () => change(i.checked) }); return el('label', { class: 'switch' }, i, el('span', { class: 'num' }, text)); };
+  const pair = (what, was, is, same) => el('div', { class: 'line' }, el('div', {}, what, was === null ? null : el('div', { class: 'soft small num' }, same ? 'The app has the same' : `The app says ${was}`)), el('b', { class: 'num' }, is));
+  function loanBox(r) {
+    const d = debt(r), { rate, monthly } = r.p.loan, same = Math.abs(d.owed - r.p.amount) < .005, paid = S.upcoming.filter((u) => u.done && u.what === d.name && u.date > r.p.through), other = rate !== null && Math.abs(d.rate * 100 - rate) > .004, plan = d.months[Math.min(11, Number(S.today.slice(0, 4)) < S.year ? 0 : Number(S.today.slice(5, 7)) - 1)]?.plan, later = d.months.map((m) => m.plan).filter((x) => typeof x === 'number' && x > 0);
+    r.use ??= !same && !paid.length; r.rate ??= other;
+    return [el('div', { class: 'lines' }, pair('You owe', money(d.owed, r), money(r.p.amount, r), same), rate !== null ? pair('Interest a year', `${+(d.rate * 100).toFixed(3)}%`, `${rate}%`, !other) : null),
+      paid.length ? said(`You paid ${money(paid.reduce((n, u) => n + u.amount, 0), r)} after this statement, so what the app has may be newer.`) : null,
+      same ? null : tick('Update what I owe', r.use, (x) => { r.use = x; }), other ? tick('Update the interest', r.rate, (x) => { r.rate = x; }) : null,
+      monthly && later.length && Math.max(...later) < monthly - 1 && plan !== 'all' ? said(`It asks for ${money(monthly, r)} a month, and your plan pays ${money(Math.max(...later), r)}. You can change that in Debts.`) : null];
+  }
+  function fundsBox(r) {
+    const a = asset(r), { funds, rest, checked } = r.p.holdings, all = together(r), mine = new Set(all.flatMap((x) => x.p.holdings.funds.map(inner))), isNew = r.to.value === NEW, newer = a?.held && a.held.base.date > r.p.through;
+    r.use ??= !newer;
+    // What the app has and the statement does not: another account under the same name, or a fund that was sold.
+    const old = a && funds.length && all[0] === r ? had(a).filter((f) => !mine.has(inner(f)) && f.name !== 'Other') : [], none = a && !had(a).some((f) => mine.has(inner(f))), is = (x) => /\b(?:roth|iras?|401|403|pension|hsa|529)/i.exec(x)?.[0].toLowerCase().replace(/^iras$|^roth$/, 'ira');
+    r.kept ??= new Map(old.map((f) => [inner(f), is(f.name) ? !all.some((x) => is(x.p.name) === is(f.name)) : none]));
+    r.old = old;
+    const keeps = old.filter((f) => r.kept.get(inner(f))), total = all.length && !isNew ? all.reduce((n, x) => n + x.p.amount, 0) : r.p.amount, sum = total + keeps.reduce((n, f) => n + f.amount, 0);
+    return [el('div', { class: 'lines small' }, funds.map((f) => el('div', { class: 'line' }, el('div', { style: 'overflow-wrap:anywhere' }, f.name, el('div', { class: 'soft num' }, [f.shares && `${f.shares} shares`, f.symbol ? null : 'keeps its value'].filter(Boolean).join(', '))), el('b', { class: 'num' }, money(f.amount, r)))), rest ? el('div', { class: 'line' }, el('div', {}, 'Other', el('div', { class: 'soft' }, 'In the total, but not in the funds that were read')), el('b', { class: 'num' }, money(rest, r))) : null),
+      old.length ? el('div', {}, el('div', { class: 'soft small', style: 'margin-bottom:6px' }, 'The app also has these, and the statement does not. Keep the ones you still have:'), old.map((f) => tick(`${f.name}, ${money(f.amount, r)}`, r.kept.get(inner(f)), (x) => { r.kept.set(inner(f), x); show(); }))) : null,
+      all[0] === r || isNew ? el('div', { class: 'line total' }, el('div', {}, isNew ? 'It adds' : 'It will have', a ? el('div', { class: 'soft small num', style: 'font-weight:400' }, `The app says ${money(a.amount, r)} now`) : null), el('b', { class: 'num' }, money(sum, r))) : said(`Added to ${a.name}, above.`),
+      funds.length && !checked ? said('No total that matches these funds was found on the statement. Compare the amounts before you save.') : null,
+      funds.some((f) => !f.symbol && f.shares && Math.abs(f.amount / f.shares - 1) > .01) ? said('A fund without a market symbol keeps its value here. You can type its symbol in Goals, under “Change what it holds”.') : null,
+      newer ? said(`The app has a balance from ${when(a.held.base.date)}, which is newer than this statement.`) : null, newer ? tick('Use the statement anyway', r.use, (x) => { r.use = x; }) : null];
+  }
+  function show() {
+    for (const r of rows) {
+      r.nameLabel.style.display = r.to.value === NEW ? '' : 'none';
+      r.box.replaceChildren(...(r.to.value === '' || r.to.value === skipped ? [el('div', { class: 'num' }, `${r.p.loan ? 'You owe' : 'It has'} ${money(r.p.amount, r)}`), r.p.loan && r.to.options.length < 3 ? said(`Your plan has no loan in ${r.p.currency === 'MXN' ? 'pesos' : 'dollars'} yet. Add it first, then upload this statement again.`) : null] : r.p.loan ? loanBox(r) : fundsBox(r)).filter(Boolean));
+    }
+  }
+  for (const r of rows) r.to.addEventListener('change', () => { r.use = r.rate = null; });
+  const send = (list) => list.map((f) => ({ name: f.symbol ?? f.name, shares: f.symbol ? f.shares : null, amount: f.amount, still: !f.symbol })), asFunds = (p) => [...p.holdings.funds, ...(p.holdings.rest ? [{ name: 'Other', symbol: null, amount: p.holdings.rest }] : [])];
+  /** The same fund in two accounts counts as one. */
+  const merged = (list) => [...list.reduce((m, f) => { const k = inner(f), x = m.get(k); return m.set(k, x ? { ...x, amount: Math.round((x.amount + f.amount) * 100) / 100, shares: x.shares && f.shares ? x.shares + f.shares : null } : f); }, new Map()).values()];
+  function actions() {
+    const list = [];
+    for (const r of rows) {
+      const v = r.to.value;
+      if (!v) throw new Error(`Choose what “${r.p.name}” is, or pick Do not use it.`);
+      if (v === skipped) continue;
+      if (r.p.loan) { const d = debt(r); if (rows.some((x) => x !== r && x.to.value === v)) throw new Error(`Two statements go to ${d.name}. Keep the newest one.`); if (r.use) list.push({ do: 'owed', debt: d.name, amount: r.p.amount }); if (r.rate) list.push({ do: 'rate', debt: d.name, rate: r.p.loan.rate }); continue; }
+      if (v === NEW) { list.push({ do: 'newAsset', name: r.name.value, amount: r.p.amount, currency: r.p.currency, retirement: r.p.holdings.retirement, date: day(r.p), funds: r.p.holdings.funds.length ? send(merged(asFunds(r.p))) : [] }); continue; }
+      const all = together(r); if (all[0] !== r || !r.use) continue;
+      const a = asset(r), date = all.map((x) => day(x.p)).sort()[0], funds = merged([...all.flatMap((x) => (x.p.holdings.funds.length ? asFunds(x.p) : [{ name: x.p.name, symbol: null, amount: x.p.amount }])), ...(r.old ?? []).filter((f) => r.kept.get(inner(f)))]);
+      if (all.every((x) => !x.p.holdings.funds.length)) list.push({ do: 'asset', row: a.row, amount: Math.round(all.reduce((n, x) => n + x.p.amount, 0) * 100) / 100, date });
+      else if (funds.length === 1 && funds[0].symbol) list.push({ do: 'market', row: a.row, symbol: funds[0].symbol, shares: funds[0].shares, amount: funds[0].amount, date });
+      else list.push({ do: 'market', row: a.row, symbol: null, funds: send(funds), date });
+    }
+    return list;
+  }
+  show();
+  popup(rows.length > 1 ? 'Check what these statements say' : 'Check what the statement says', [...rows.map((r) => r.item), said('Your net worth uses these amounts. Payments and purchases inside these accounts are not added as spending.')], 'Save', async () => {
+    const list = actions();
+    if (!list.length) return toast('Nothing changed');
+    S = await ask('accounts', { list, said: rows.filter((r) => ![NEW, skipped].includes(r.to.value)).map((r) => ({ key: r.p.key, to: r.to.value })) }); if (list.some((x) => x.funds?.some((f) => !f.still) || x.symbol) && canPrice()) S = await ask('market', {});
+    draw(); toast('Updated from your statement', true);
+  }, 'Not now');
+}
 function whose(r) {
   return new Promise((done) => {
     const g = r.guess, countries = S.needsSetup ? S.who.countries : S.countries, d = $('#dialog'); let result = { state: 'skipped' };
     const [a, bank] = field('Bank', { required: true, maxLength: 40, value: g.bank ?? '', placeholder: 'The name of the bank' }), [b, last4] = field('Last four digits', { inputMode: 'numeric', maxLength: 4, value: g.last4 ?? '', placeholder: '1234' });
     const pick = { type: g.type ?? 'checking', country: countries === 'both' ? g.country ?? 'US' : countries }, [c, money] = field('It is in', {}, [['USD', 'Dollars'], ['MXN', 'Pesos']].map(([v, t]) => el('option', { value: v, selected: v === (g.currency ?? (pick.country === 'MX' ? 'MXN' : 'USD')) }, t)));
     if (countries !== 'both') money.value = countries === 'MX' ? 'MXN' : 'USD';
-    popup('Whose statement is this?', [el('div', { style: 'overflow-wrap:anywhere;font-weight:600' }, r.name), said('The app does not know this bank yet. Tell it once, and it remembers.'), el('div', { class: 'fields' }, a, b), segment([['checking', 'Checking'], ['savings', 'Savings'], ['credit', 'Credit card']], pick.type, (x) => { pick.type = x; }, 'Kind of account'), el('div', { class: 'fields' }, countries === 'both' ? segment([['US', 'United States'], ['MX', 'Mexico']], pick.country, (x) => { pick.country = x; money.value = x === 'MX' ? 'MXN' : 'USD'; }, 'Country') : null, countries === 'both' ? c : null)], 'Save', async () => { result = await ask('whose', { id: r.id, answer: { ...pick, bank: bank.value, last4: last4.value, currency: money.value } }); }, 'Skip this file');
+    popup('Whose statement is this?', [el('div', { style: 'overflow-wrap:anywhere;font-weight:600' }, r.name), said('The app does not know this bank yet. Tell it once, and it remembers.'), el('div', { class: 'fields' }, a, b), segment([['checking', 'Checking'], ['savings', 'Savings'], ['credit', 'Credit card'], ['other', 'Loan or investment']], pick.type, (x) => { pick.type = x; }, 'Kind of account'), el('div', { class: 'fields' }, countries === 'both' ? segment([['US', 'United States'], ['MX', 'Mexico']], pick.country, (x) => { pick.country = x; money.value = x === 'MX' ? 'MXN' : 'USD'; }, 'Country') : null, countries === 'both' ? c : null)], 'Save', async () => { if (pick.type === 'other') { result = { state: 'problem', problem: 'Its balance could not be found, so it was not added. Upload a screenshot of the account that shows the balance, or its list of positions as CSV.' }; return; } result = await ask('whose', { id: r.id, answer: { ...pick, bank: bank.value, last4: last4.value, currency: money.value } }); }, 'Skip this file');
     d.addEventListener('close', () => done(result), { once: true });
   });
 }
@@ -1463,7 +1539,7 @@ function yourStatements() {
   const tell = () => { status.textContent = S.filed.length ? `${times(S.filed.length, 'file')} ready.` : 'You can also go on without files and type the numbers.'; next.textContent = S.filed.length ? 'Build my plan' : 'Go on without files'; };
   const build = () => { next.disabled = true; status.textContent = 'Reading your statements…'; act(async () => { const r = await ask('draft'); W.draft = r.draft; W.problems = r.problems; W.view = null; W.part = 0; W.read = new Map(r.draft.debts.map((d) => [d.account, d.rate])); go(2); }).then(() => { next.disabled = false; tell(); }); };
   tell();
-  return [card('w8', el('h2', { style: 'margin-bottom:4px' }, 'Upload your statements'), el('p', { class: 'soft', style: 'margin:0 0 18px' }, 'Bank accounts and credit cards. The last three months of each one give the best plan, and one month is enough to start.'), dropBox(use, 'pdfs', 'You do not have to sort them. Each one goes to the folder of its month.'), list, el('div', { style: 'display:flex;gap:16px;align-items:center;margin-top:20px;flex-wrap:wrap' }, next, el('button', { class: 'plain', onclick: () => go(0) }, 'Back'), status)),
+  return [card('w8', el('h2', { style: 'margin-bottom:4px' }, 'Upload your statements'), el('p', { class: 'soft', style: 'margin:0 0 18px' }, 'Bank accounts, credit cards, loans and investments. The last three months of each one give the best plan, and one month is enough to start.'), dropBox(use, 'pdfs', 'You do not have to sort them. Each one goes to the folder of its month.'), list, el('div', { style: 'display:flex;gap:16px;align-items:center;margin-top:20px;flex-wrap:wrap' }, next, el('button', { class: 'plain', onclick: () => go(0) }, 'Back'), status)),
     card('w4', el('h2', {}, 'Where to find them'), el('p', { class: 'soft small' }, 'In your bank’s website, look for Statements or Documents. Download the PDF of each month.'), el('p', { class: 'soft small' }, 'If the app cannot read a PDF, look for Download or Export activity in the same place, and choose CSV, OFX or QFX (Quicken).'), el('p', { class: 'soft small', style: 'margin-bottom:0' }, 'PDFs of Chase, Banamex, BBVA Mexico, American Express Mexico, Nu Mexico and Infonavit are recognized by themselves. For any other bank, the app asks once whose it is.'))];
 }
 /** What the statements say, in a few lines, and then only what they do not say. Without statements, the five parts below. */

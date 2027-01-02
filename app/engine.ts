@@ -20,6 +20,7 @@ import { Rate } from './rate.ts';
 import { rebuild, setupNow } from './rebuild.ts';
 import { choose, chosen, sortStores } from './sorting.ts';
 import { findAccounts, learnedScreens, learnScreens, placesOf } from './screens.ts';
+import { type Proposal, propose } from './papers.ts';
 import { checkSetup, type Countries, onlyCurrency, planYear, type Setup } from './setup.ts';
 import { localToday, Store } from './store.ts';
 
@@ -75,7 +76,7 @@ function open(root: string, today: () => string, load: Load, get?: Get) {
   const saveSetup = (s: Setup) => { writeFileSync(`${setupFile}.saving`, JSON.stringify(s, null, 2)); renameSync(`${setupFile}.saving`, setupFile); };
 
   /** Files one statement, or keeps it aside and asks whose it is. */
-  async function file1(name: string, data: Buffer, answer?: Answer): Promise<Placed & { id?: string; name: string }> {
+  async function file1(name: string, data: Buffer, answer?: Answer): Promise<Omit<Placed, 'papers'> & { id?: string; name: string; paper?: boolean; papers?: Proposal[] }> {
     let placed: Placed;
     try { placed = await place(root, name, data, settings, today(), answer); }
     catch (e) { if (e instanceof Problem) throw e; if (!(e instanceof Error) || e instanceof TypeError || e instanceof RangeError || /Exception$/.test(e.name)) { console.error(e); throw new Problem(`${name}: it could not be read. Download the same statement as CSV or OFX, and upload that.`); } throw new Problem(`${name}: ${e.message}.`); }
@@ -85,7 +86,8 @@ function open(root: string, today: () => string, load: Load, get?: Get) {
       if (!store.exists) { settings = { ...settings, countries: 'both' }; saveSettings(root, settings); } // Before the first plan it costs nothing to follow the statements.
       else { rmSync(join(root, 'statements', placed.folder, name), { force: true }); throw new Problem(`${name}: this account is in ${only === 'USD' ? 'pesos' : 'dollars'}. Press Change your plan and pick both countries first, then upload it again.`); }
     }
-    return { ...placed, name };
+    const papers = placed.papers && store.exists ? propose(placed.papers, store.state(), market.prices, learnedScreens(root)) : [];
+    return { ...placed, name, paper: !!placed.papers, papers };
   }
 
   async function answer(path: string, data: Buffer, fileName: string): Promise<unknown> {
@@ -181,7 +183,7 @@ function open(root: string, today: () => string, load: Load, get?: Get) {
     }
     if (path === 'accounts') {
       const { list, lines, fills, said, shots, owners } = json<{ list: Action[]; lines?: PictureLine[]; fills?: { row: number; account: string }[]; said?: { key: string; to: string }[]; shots?: Shot[]; owners?: (string | null)[] }>();
-      if (!Array.isArray(list) || list.some((a) => !['balance', 'owed', 'asset'].includes(a.do))) throw new Problem('That cannot be saved from a screenshot.');
+      if (!Array.isArray(list) || list.some((a) => !['balance', 'owed', 'asset', 'rate', 'market', 'newAsset'].includes(a.do))) throw new Problem('That cannot be saved from a file.');
       store.addPictures(list, lines, fills);
       sorted = [];
       learnScreens(root, [...(said ?? []), ...learnedOwners(shots ?? [], owners ?? [])]);

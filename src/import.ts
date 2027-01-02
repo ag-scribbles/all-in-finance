@@ -1,12 +1,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import type { Account, Installment, Loan, Obligation, ParsedFile, RawRow } from './types.ts';
+import type { Account, Holdings, Installment, Loan, Obligation, ParsedFile, RawRow } from './types.ts';
 import type { AccountFolders } from './config.ts';
 import { parseCsv, parseOfx, parseTable } from './parse-table.ts';
 import { type Line, parseStatementLines, readLines } from './parse-pdf.ts';
 import { drawnText } from './pictures.ts';
 import { yearlyRate } from './rate.ts';
-import { readKnownBank } from './banks.ts';
+import { readKnownBank, type Statement } from './banks.ts';
+import { holdingsOfx, holdingsTable } from './papers.ts';
 import { normalize, round2 } from './text.ts';
 
 export interface FileReport {
@@ -42,6 +43,15 @@ export async function parseFile(name: string, data: Buffer, account: Account): P
     case '.xls': throw new Error('old Excel format. Open it and save it as .xlsx or .csv');
     default: throw new Error('unknown file type. Use CSV, Excel (.xlsx), OFX, QFX or PDF');
   }
+}
+
+/** What an account of investments has, when the file is a list of its positions. */
+export async function readPositions(name: string, data: Buffer, today: string): Promise<Statement[] | null> {
+  const kind = extname(name).toLowerCase();
+  if (/^\.(ofx|qfx|qbo)$/.test(kind)) return holdingsOfx(decode(data), today);
+  if (/^\.(csv|txt|tsv)$/.test(kind)) return holdingsTable(parseCsv(decode(data)), name, today);
+  if (kind === '.xlsx') { const { readSheet } = await import('read-excel-file/node'); return holdingsTable(await readSheet(data), name, today); }
+  return null;
 }
 
 /** Credit card files disagree on whether a purchase is positive or negative. Purchases must end up negative. */
@@ -133,7 +143,7 @@ async function drawnRate(path: string): Promise<number | undefined> {
   return drawn.get(key);
 }
 
-export async function importAll(statementsDir: string, folders: AccountFolders[], loose: string[], names: Record<string, string> = {}, owner?: string): Promise<{ accounts: Imported[]; loans: Loan[]; files: FileReport[] }> {
+export async function importAll(statementsDir: string, folders: AccountFolders[], loose: string[], names: Record<string, string> = {}, owner?: string): Promise<{ accounts: Imported[]; loans: Loan[]; holdings: Holdings[]; files: FileReport[] }> {
   const sources: Source[] = [
     ...loose.map((path) => ({ path })),
     ...folders.flatMap(({ account, dirs }) => dirs.flatMap((dir) => readdirSync(join(statementsDir, dir)).filter((f) => !f.startsWith('.')).map((f) => ({ path: join(dir, f), account })))),
@@ -141,7 +151,7 @@ export async function importAll(statementsDir: string, folders: AccountFolders[]
   ].filter((s) => !/\.(png|jpe?g|heic|webp)$/i.test(s.path)).sort((a, b) => a.path.localeCompare(b.path));
   const files: FileReport[] = [];
   const byAccount = new Map<string, { account: Account; perFile: ImportedRow[][]; parsed: ParsedFile[] }>();
-  const loans = new Map<string, Loan>();
+  const loans = new Map<string, Loan>(), holdings = new Map<string, Holdings>();
   const at = new Map<ParsedFile, string>();
   const add = (account: Account, parsed: ParsedFile, file: string) => {
     at.set(parsed, file);
@@ -153,6 +163,12 @@ export async function importAll(statementsDir: string, folders: AccountFolders[]
       Object.assign(report, checkBalance(parsed, account));
       report.notes.push('loan statement, used in the dashboard only');
       if ((loans.get(account.name)?.through ?? '') < parsed.loan.through) loans.set(account.name, parsed.loan);
+      return;
+    }
+    if (parsed.holdings) {
+      // What was bought inside the account is not spending.
+      report.rows = parsed.holdings.funds.length;
+      if ((holdings.get(account.name)?.through ?? '') < parsed.holdings.through) holdings.set(account.name, parsed.holdings);
       return;
     }
     const entry = byAccount.get(account.name) ?? { account, perFile: [], parsed: [] };
@@ -175,7 +191,7 @@ export async function importAll(statementsDir: string, folders: AccountFolders[]
     try {
       const lines = extname(path).toLowerCase() === '.pdf' ? await linesOf(join(statementsDir, path)) : null;
       // A file in an account folder was put there on purpose, so the folder decides.
-      const known = lines && !account ? readKnownBank(lines, owner) : null;
+      const known = account ? null : lines ? readKnownBank(lines, owner) : await readPositions(path, readFileSync(join(statementsDir, path)), new Date().toISOString().slice(0, 10));
       if (known) {
         for (const s of known) {
           const given = names[s.account.name.slice(-4)];
@@ -200,7 +216,7 @@ export async function importAll(statementsDir: string, folders: AccountFolders[]
     if (file) a.annualRate = await drawnRate(join(statementsDir, file));
   }
   for (const a of accounts) if (a.obligation && a.annualRate) a.obligation = { ...a.obligation, annualRate: a.annualRate };
-  return { accounts, loans: [...loans.values()], files };
+  return { accounts, loans: [...loans.values()], holdings: [...holdings.values()], files };
 }
 
 /** A bank account in the statements: what it had when each month began, and on the last day they cover. The first month begins on `from`. */

@@ -2,6 +2,7 @@ import type { Account, Installment, Loan, Obligation, ParsedFile, RawRow } from 
 import type { Line } from './parse-pdf.ts';
 import { dateAtStart, iso, monthsLater, normalize, parseAmount, round2 } from './text.ts';
 import { readNu } from './nu.ts';
+import { readHoldings, readLoan } from './papers.ts';
 import { yearlyRate } from './rate.ts';
 
 /** One account's part of a statement. A Chase PDF can hold checking and savings together. */
@@ -388,5 +389,5 @@ export function readKnownBank(lines: Line[], owner?: string): Statement[] | null
   if (/BBVA/.test(text) && /Detalle de Movimientos Realizados/.test(text)) return bbvaChecking(lines);
   if (/Banco Nacional de M/.test(text) && /Estado de Cuenta Mensual/.test(text)) return mexicanCard(lines, 'Banamex');
   if (/HIPOTECARIO INFONAVIT/.test(text) && plain.includes('saldo de capital')) return infonavit(lines);
-  return readNu(lines);
+  return readNu(lines) ?? readLoan(lines) ?? readHoldings(lines);
 }

@@ -55,7 +55,7 @@ function groups(list: Transaction[]): Group[] {
   });
 }
 
-export function draftOf({ summary, accounts, loans }: Reading, settings: Settings, who: { name: string; owner: string; countries: Countries; main: Currency }, rate: number, today: string): Draft {
+export function draftOf({ summary, accounts, loans, holdings }: Reading, settings: Settings, who: { name: string; owner: string; countries: Countries; main: Currency }, rate: number, today: string): Draft {
   const all = summary?.transactions ?? [], only = onlyCurrency(who.countries), main = only ?? who.main, fx = only ? 1 : rate, notes: Record<string, string> = {};
   const inMain = (amount: number, currency: Currency) => (currency === main ? amount : main === 'MXN' ? amount * fx : amount / fx);
   const days = new Map(accounts.map((a) => [a.account.name, Math.max(a.days, 1)])), covered = Math.max(0, ...accounts.map((a) => a.days));
@@ -98,9 +98,13 @@ export function draftOf({ summary, accounts, loans }: Reading, settings: Setting
     const o = a.obligation, short = a.account.name.replace(/^(US|MX) - /, ''), owed = o?.owed ?? (a.closing !== undefined ? Math.max(0, a.closing) : null);
     return { name: unique(short), kind: 'card' as const, currency: a.account.currency, owed: owed === null ? null : cents(owed), rate: a.annualRate ?? o?.annualRate ?? null, payment: cents(o?.minimum ?? 0), fee: 0, day: o?.due ? dayOf(o.due) : null, full: a.paysInFull ?? false, account: a.account.name, ...(a.through ? { closes: dayOf(a.through) } : {}) } as Draft['debts'][number];
   });
-  for (const l of loans) debts.push({ name: unique(l.name.replace(/^(US|MX) - /, '')), kind: 'loan', currency: l.currency, owed: l.owed, rate: l.annualRate, payment: l.monthlyPayment, fee: cents(l.payments.at(-1)?.fees ?? 0), day: null, full: false, account: l.name });
+  for (const l of loans) debts.push({ name: unique(l.name.replace(/^(US|MX) - /, '')), kind: 'loan', currency: l.currency, owed: l.owed, rate: l.annualRate ?? null, payment: l.monthlyPayment ?? null, fee: cents(l.payments.at(-1)?.fees ?? 0), day: null, full: false, account: l.name });
   for (const g of groups(spending.filter((t) => LOAN_CATEGORIES.includes(t.category) && t.amount < 0))) {
-    if (g.list[0]!.category === 'Mortgage' && loans.length) continue;
+    const home = (l: { name: string }) => /mortgage/i.test(l.name);
+    if (g.list[0]!.category === 'Mortgage' && loans.some(home)) continue;
+    // The bank shows the payments of a loan that has its own statement.
+    const own = g.list[0]!.category === 'Car payment' ? debts.find((d) => d.kind === 'loan' && loans.some((l) => l.name === d.account && !home(l)) && d.currency === g.currency && !d.match) : undefined;
+    if (own) { own.match = g.key; own.day = g.day; own.payment ??= g.amount; continue; }
     debts.push({ name: unique({ Mortgage: 'Home loan', 'Car payment': 'Car loan' }[g.list[0]!.category] ?? nice(g.key)), kind: 'loan', currency: g.currency, owed: null, rate: null, payment: g.amount, fee: 0, day: g.day, full: false, match: g.key });
   }
   if (debts.some((d) => d.kind === 'loan')) notes.assets = 'You have a loan. Add what it paid for too, such as the house or the car, or your net worth only counts what you owe.';
@@ -112,7 +116,7 @@ export function draftOf({ summary, accounts, loans }: Reading, settings: Setting
   const step = main === 'MXN' ? 500 : 50, year = planYear(today);
   if (settings.owner) notes.owner = settings.owner;
   return {
-    version: 1, ...who, main, year, from: today, rate: fx, cash: null, lastCash: cash, keep: Math.max(step, Math.ceil(living / 4 / step) * step), pay, incomes, living: living || null, bills, once: [], debts, assets: [], retire: { age: null, at: 65, monthly: 0 }, notes,
+    version: 1, ...who, main, year, from: today, rate: fx, cash: null, lastCash: cash, keep: Math.max(step, Math.ceil(living / 4 / step) * step), pay, incomes, living: living || null, bills, once: [], debts, assets: holdings.map((h) => ({ name: unique(h.name.replace(/^(US|MX) - /, '')), kind: h.retirement ? 'Retirement' as const : 'Investment' as const, amount: cents(h.total), currency: h.currency, growth: 0, each: 0 })), retire: { age: null, at: 65, monthly: 0 }, notes,
     accounts: accounts.map((a) => ({ name: a.account.name, from: a.from, through: a.through, days: a.days })),
   };
 }

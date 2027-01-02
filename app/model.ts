@@ -37,7 +37,9 @@ export type Action =
   | { do: 'sub'; key: string; name?: string; every?: SubEvery; ended?: string | null; no?: boolean }
   | { do: 'sort'; list: { row: number; category: string }[] }
   | { do: 'plan'; debt: string; month: number; amount: number | 'all' }
-  | { do: 'asset'; row: number; amount: number }
+  | { do: 'asset'; row: number; amount: number; date?: string }
+  | { do: 'rate'; debt: string; rate: number }
+  | { do: 'newAsset'; name: string; amount: number; currency: Currency; retirement: boolean; date: string; funds?: { name: string; shares?: number | null; amount: number; still?: boolean }[] }
   | { do: 'market'; row: number; symbol: string | null; shares?: number | null; amount?: number; date?: string; funds?: { name: string; shares?: number | null; amount: number; still?: boolean }[] }
   | { do: 'contribution'; row: number; salary: number; mine: number; match: number }
   | { do: 'noAdd'; row: number; date: string; skip: boolean }
@@ -57,6 +59,7 @@ const ENTRY_COLUMNS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'N', 'O'];
 const REMOVED = 'O1', DIFFERENT = 'O2', WEEKS = 'O3';
 const LINE = 'Statement', JOINED = 'You, on the statement', ANSWERED = 'Statement and you';
 const NOTES = { sheet: 'Lists', cell: 'N1' };
+const RETIREMENT = 'Retirement', INVESTMENT = 'Investment'; // What Net worth says in its last column.
 const WISHED = { sheet: 'Lists', cell: 'N2' };
 const ABOUT = { sheet: 'Lists', cell: 'N3' };
 const GOALS = { first: 25, last: 36 };
@@ -347,7 +350,21 @@ export function editsFor(book: Workbook, a: Action, today: string, read: Read[] 
     case 'asset': {
       if (!assets(book).some((x) => x.row === a.row && x.row > 5)) throw new Problem('That is not in Net worth anymore.');
       const amount = amountOf(a.amount, { zero: true }), name = s(book.get('Net worth', `A${a.row}`)), notes = notesOf(book), held = notes.market?.[name];
-      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: amount }, ...(held ? [saveNotes({ ...notes, market: { ...notes.market, [name]: rebase(held, amount, today) } })] : [])];
+      return [{ sheet: 'Net worth', cell: `B${a.row}`, value: amount }, ...(held ? [saveNotes({ ...notes, market: { ...notes.market, [name]: rebase(held, amount, a.date ? toDate(dateOf(a.date)) : today) } })] : [])];
+    }
+    case 'rate': {
+      const debt = debtsOf(book).find((d) => d.name === a.debt), rate = Number(a.rate);
+      if (!debt) throw new Problem('That debt is not in the Debts sheet anymore.');
+      if (!Number.isFinite(rate) || rate < 0 || rate > 200) throw new Problem('Type the interest a year, such as 6.5.');
+      return [{ sheet: 'Debts', cell: `E${debt.row}`, value: Math.round(rate * 1e4) / 1e6 }];
+    }
+    case 'newAsset': {
+      const name = textOf(a.name, 'a name').slice(0, 56), list = assets(book), currency = currencyOf(a.currency);
+      if (list.some((x) => x.name.toLowerCase() === name.toLowerCase())) throw new Problem(`"${name}" is in your net worth already. Pick it in the list.`);
+      let row = 6; while (s(book.get('Net worth', `A${row}`)) && s(book.get('Net worth', `A${row}`)) !== 'You have') row++;
+      if (s(book.get('Net worth', `A${row}`)) === 'You have') throw new Problem('The list of what you have is full. Remove something you do not have anymore.');
+      const amount = amountOf(a.amount), date = toDate(dateOf(a.date)), notes = notesOf(book), funds = (a.funds ?? []).slice(0, 30).map((f): Fund => ({ name: textOf(f.name, 'the name of each fund').slice(0, 60), amount: amountOf(f.amount, { zero: true }), ...(f.still || !SYMBOL.test(f.name) ? {} : { symbol: f.name, ...(Number(f.shares) > 0 ? { shares: Number(f.shares) } : {}) }) }));
+      return [...([['A', name], ['B', amount], ['C', currency], ['H', a.retirement ? RETIREMENT : INVESTMENT]] as const).map(([c, value]) => ({ sheet: 'Net worth', cell: `${c}${row}`, value })), saveNotes({ ...notes, market: { ...notes.market, [name]: { ...(funds.length ? { funds } : {}), base: { amount, date }, wrote: amount } } })];
     }
     case 'market': {
       const it = heldAt(book, a.row), notes = notesOf(book), symbol = String(a.symbol ?? '').trim().toUpperCase();

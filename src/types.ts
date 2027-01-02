@@ -59,10 +59,25 @@ export interface Loan {
   /** Everything owed, with interest up to the statement date. */
   owed: number;
   principal: number;
-  annualRate: number;
+  annualRate?: number;
   /** What the lender asks for each month when no employer pays it. */
-  monthlyPayment: number;
+  monthlyPayment?: number;
   payments: { date: string; amount: number; fees: number; interest: number; principal: number }[];
+}
+
+/** What an investment account has on the day of its statement. Its trades are not income or spending. */
+export interface Holdings {
+  name: string;
+  currency: Currency;
+  retirement: boolean;
+  through: string;
+  total: number;
+  /** Without a symbol, a fund keeps its amount, like cash. */
+  funds: { name: string; symbol?: string; shares: number; price: number; amount: number }[];
+  /** What the total has above the funds that could be read. */
+  rest: number;
+  /** The funds add up to the total of the statement. */
+  checked: boolean;
 }
 
 export interface ParsedFile {
@@ -80,6 +95,7 @@ export interface ParsedFile {
   /** Installments of a card that still have parts to bill. */
   plans?: Installment[];
   loan?: Loan;
+  holdings?: Holdings;
   /** What the file itself says about its account. */
   identity?: Identity;
   /** Things the person should know about, such as lines that looked like transactions but could not be read. */

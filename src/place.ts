@@ -2,20 +2,23 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { readKnownBank } from './banks.ts';
+import { readKnownBank, type Statement } from './banks.ts';
 import { accountFromFolder, findAccounts, monthFolder, type Settings } from './config.ts';
-import { checkBalance, parseFile, shouldFlip } from './import.ts';
+import { checkBalance, parseFile, readPositions, shouldFlip } from './import.ts';
 import { readLines } from './parse-pdf.ts';
 import { normalize } from './text.ts';
-import type { Account, Currency, Identity, ParsedFile } from './types.ts';
+import { Unclear } from './papers.ts';
+import type { Account, Currency, Holdings, Identity, Loan, ParsedFile } from './types.ts';
 
 export const FILES = /\.(pdf|csv|tsv|txt|xlsx|ofx|qfx|qbo)$/i;
 
 /** What the person says about a file from a bank that is not recognized. */
 export type Answer = { bank: string; type: 'checking' | 'savings' | 'credit'; country: 'US' | 'MX'; currency: Currency; last4: string };
+/** A loan or an investment: it changes what the person owes or has, not what they spend. */
+export type Paper = { loan: Loan } | { holdings: Holdings };
 export type Placed =
-  | { state: 'filed'; folder: string; accounts: string[]; count: number; from: string | null; through: string; balance: 'ok' | 'off' | 'not shown'; offBy?: number; currencies: Currency[] }
-  | { state: 'again'; folder: string }
+  | { state: 'filed'; folder: string; accounts: string[]; count: number; from: string | null; through: string; balance: 'ok' | 'off' | 'not shown'; offBy?: number; currencies: Currency[]; papers?: Paper[] }
+  | { state: 'again'; folder: string; papers?: Paper[] }
   | { state: 'ask'; guess: Partial<Answer>; why?: string };
 
 const BANKS: [name: string, words: RegExp, country?: 'US' | 'MX'][] = [
@@ -53,7 +56,12 @@ function everyFile(dir: string): string[] {
 export async function place(root: string, name: string, data: Buffer, settings: Settings, today: string, answer?: Answer): Promise<Placed> {
   const statements = join(root, 'statements'), hash = createHash('sha256').update(data).digest('hex');
   const same = everyFile(statements).find((f) => statSync(f).size === data.length && createHash('sha256').update(readFileSync(f)).digest('hex') === hash);
-  if (same) return { state: 'again', folder: same.slice(statements.length + 1).replace(/[/\\][^/\\]*$/, '') };
+  const pdf = /\.pdf$/i.test(name), lines = pdf ? await readLines(new Uint8Array(data)) : null;
+  let known: Statement[] | null = null;
+  // A new layout of a known bank is read like any other.
+  if (!answer || same) try { known = lines ? readKnownBank(lines, settings.owner) : await readPositions(name, data, today); } catch (e) { if (e instanceof Unclear && !same) throw e; }
+  const papers = (known ?? []).flatMap(({ parsed: p }): Paper[] => (p.loan ? [{ loan: p.loan }] : p.holdings ? [{ holdings: p.holdings }] : []));
+  if (same) return { state: 'again', folder: same.slice(statements.length + 1).replace(/[/\\][^/\\]*$/, ''), ...(papers.length ? { papers } : {}) };
 
   const save = (parts: string[], results: { account: Account; parsed: ParsedFile }[]): Placed => {
     const through = results.map((r) => last(r.parsed)).filter((d) => d !== undefined).sort().at(-1)!;
@@ -65,17 +73,12 @@ export async function place(root: string, name: string, data: Buffer, settings: 
     writeFileSync(to, data);
     const checks = results.map((r) => checkBalance(r.parsed, r.account)), off = checks.find((c) => c.balance === 'off');
     return {
-      state: 'filed', folder: join(month, ...parts).replaceAll('\\', '/'), accounts: results.map((r) => settings.names?.[r.account.name.slice(-4)] ?? r.account.name), count: results.reduce((n, r) => n + (r.parsed.loan?.payments.length ?? r.parsed.rows.length), 0),
-      from: results.map((r) => r.parsed.from).filter((d) => d !== undefined).sort()[0] ?? null, through, balance: off ? 'off' : checks.every((c) => c.balance === 'ok') ? 'ok' : 'not shown', ...(off ? { offBy: off.balanceOffBy } : {}), currencies: [...new Set(results.map((r) => r.account.currency))],
+      state: 'filed', folder: join(month, ...parts).replaceAll('\\', '/'), accounts: results.map((r) => settings.names?.[r.account.name.slice(-4)] ?? r.account.name), count: results.reduce((n, r) => n + (r.parsed.loan?.payments.length ?? r.parsed.holdings?.funds.length ?? r.parsed.rows.length), 0),
+      from: results.map((r) => r.parsed.from).filter((d) => d !== undefined).sort()[0] ?? null, through, balance: off ? 'off' : checks.every((c) => c.balance === 'ok') ? 'ok' : 'not shown', ...(off ? { offBy: off.balanceOffBy } : {}), currencies: [...new Set(results.map((r) => r.account.currency))], ...(papers.length ? { papers } : {}),
     };
   };
 
-  const pdf = /\.pdf$/i.test(name), lines = pdf ? await readLines(new Uint8Array(data)) : null;
-  if (lines && !answer) {
-    let known;
-    try { known = readKnownBank(lines, settings.owner); } catch { known = null; } // A new layout of a known bank is read like any other.
-    if (known?.length && known.some((s) => s.parsed.rows.length || s.parsed.loan || s.parsed.from)) return save([], known);
-  }
+  if (!answer && known?.length && known.some((s) => s.parsed.rows.length || s.parsed.loan || s.parsed.from)) return save([], known);
   const text = lines ? lines.map((l) => l.text).join('\n') : data.toString('latin1').slice(0, 20_000);
   const found = guess(text, name), identity: Identity = /\.(ofx|qfx|qbo)$/i.test(name) ? (await parseFile(name, data, accountFromFolder('US - x'))).identity ?? {} : {};
   const merged: Partial<Answer> = { ...found, ...identity, ...(identity.currency ? { country: identity.currency === 'MXN' ? 'MX' : 'US' } : {}) };
